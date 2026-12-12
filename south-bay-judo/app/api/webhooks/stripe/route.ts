@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { sendGearOrderConfirmationEmail, sendRegistrationConfirmationEmail, sendUsjfReminderEmail } from "@/lib/email";
-import { appendPaidGearOrderRowsIfMissing, markRegistrationReceiptEmailSent, updateRegistrationPayment, type GearOrderRow } from "@/lib/sheets";
+import { appendPaidGearOrderRowsIfMissing, markRegistrationReceiptEmailSent, markWelcomePacketEmailSent, updateRegistrationPayment, type GearOrderRow } from "@/lib/sheets";
 import { getStripe } from "@/lib/stripe";
 
 export const runtime = "nodejs";
@@ -159,6 +159,22 @@ async function updateFromCheckoutSession(
       receipt: order.receipt,
       idempotencyKey: `registration-receipt/${receiptNumber}`,
     });
+
+    const welcomePacketStudents = order.receipt.students.filter(
+      (student) => student.registrationStatus === "NEW" && student.session.includes("Winter 2027")
+    );
+    if (welcomePacketStudents.length) {
+      const recipientStudents = welcomePacketStudents.map((student) => student.name);
+      for (const email of order.recipients) {
+        await markWelcomePacketEmailSent({
+          sessionId: "sess_2027_1q",
+          recipient: { email, guardianName: order.guardianName, studentNames: recipientStudents },
+          sentAt: new Date().toISOString(),
+          scheduledDate: "Registration confirmation",
+          resendEmailId: `registration-receipt/${receiptNumber}`,
+        });
+      }
+    }
 
     for (const student of order.receipt.students.filter((item) => item.needsUsjfMembership)) {
       await sendUsjfReminderEmail({
