@@ -192,6 +192,21 @@ amount due, receipt number, and payment status. Medical details are excluded
 from email. Stripe webhooks change the payment status to Paid after a
 successful charge.
 
+### Winter 2027 new-student welcome packet campaign
+The welcome packet campaign runs at 9:00 a.m. Pacific on January 5, 12, and
+19, 2027. At each run it checks the registration roster for paid students in
+`sess_2027_1q` marked as new, groups notices by guardian email address, and
+sends only to addresses with no prior welcome-packet send recorded. Successful
+sends are recorded in the `Welcome Packet Sends` tab. The existing Stripe
+payment receipt remains separate and unchanged.
+
+The email links to the welcome packet Part 1 PDF and the club entrance map in
+Drive. Both files must remain shared as “Anyone with the link — Viewer” for
+families to open them. Set a strong `CRON_SECRET` in the Vercel Production
+environment variables; Vercel sends it as the bearer authorization for the
+scheduled route. The cron entries recur each January, but the handler is
+locked to the 2027 dates and will not send in later years.
+
 
 The admin page needs a small persistent store (not a full database) to
 save changes to. Vercel's **Global Config** is built for exactly this —

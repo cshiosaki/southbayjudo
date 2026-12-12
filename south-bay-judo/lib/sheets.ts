@@ -106,6 +106,17 @@ const GEAR_HEADERS = [
 ];
 const GEAR_LAST_COLUMN = "M";
 
+const WELCOME_SENDS_SHEET_NAME = "Welcome Packet Sends";
+const WELCOME_SENDS_HEADERS = [
+  "Session ID",
+  "Guardian Email",
+  "Guardian Name",
+  "Student Names",
+  "Sent At",
+  "Scheduled Date",
+  "Resend Email ID",
+];
+
 export interface GearOrderRow {
   orderDate: string;
   buyerName: string;
@@ -455,6 +466,129 @@ export async function readRoster(sessionId?: string): Promise<RosterRow[]> {
   }));
 
   return sessionId ? rows.filter((r) => r.sessionId === sessionId) : rows;
+}
+
+export interface WelcomePacketRecipient {
+  email: string;
+  guardianName: string;
+  studentNames: string[];
+}
+
+async function ensureWelcomePacketSendHeaders() {
+  const sheets = await getSheetsClient();
+  const sheetId = getSheetId();
+  if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
+
+  await ensureSheetTabExists(WELCOME_SENDS_SHEET_NAME);
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: sheetId,
+    range: `'${WELCOME_SENDS_SHEET_NAME}'!A1:G1`,
+  });
+  const currentHeaders = res.data.values?.[0] || [];
+  if (WELCOME_SENDS_HEADERS.some((header, index) => currentHeaders[index] !== header)) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: sheetId,
+      range: `'${WELCOME_SENDS_SHEET_NAME}'!A1:G1`,
+      valueInputOption: "RAW",
+      requestBody: { values: [WELCOME_SENDS_HEADERS] },
+    });
+  }
+}
+
+/**
+ * Returns paid new-student guardian addresses that have not received the
+ * welcome packet for this session. Guardians are tracked individually so a
+ * retry or a later scheduled run cannot send a duplicate to the same address.
+ */
+export async function listUnsentWelcomePacketRecipients(sessionId: string): Promise<WelcomePacketRecipient[]> {
+  const sheets = await getSheetsClient();
+  const sheetId = getSheetId();
+  if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
+
+  await ensureWelcomePacketSendHeaders();
+  const [roster, sentRes] = await Promise.all([
+    readRoster(sessionId),
+    sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: `'${WELCOME_SENDS_SHEET_NAME}'!A2:B`,
+    }),
+  ]);
+
+  const sent = new Set(
+    (sentRes.data.values || [])
+      .filter((row) => row[0] === sessionId && row[1])
+      .map((row) => String(row[1]).trim().toLowerCase())
+  );
+  const recipients = new Map<string, WelcomePacketRecipient>();
+
+  for (const row of roster) {
+    if (!row.isNewStudent || !row.paid) continue;
+    const studentName = `${row.firstName} ${row.lastName}`.trim();
+    const guardians = [
+      { email: row.guardianEmail, name: `${row.guardianFirstName} ${row.guardianLastName}`.trim() },
+      { email: row.guardian2Email, name: `${row.guardian2FirstName} ${row.guardian2LastName}`.trim() },
+    ];
+
+    for (const guardian of guardians) {
+      const email = guardian.email.trim();
+      const key = email.toLowerCase();
+      if (!email || sent.has(key)) continue;
+      const existing = recipients.get(key);
+      if (existing) {
+        if (studentName && !existing.studentNames.includes(studentName)) existing.studentNames.push(studentName);
+      } else {
+        recipients.set(key, {
+          email,
+          guardianName: guardian.name || "South Bay Judo family",
+          studentNames: studentName ? [studentName] : [],
+        });
+      }
+    }
+  }
+
+  return Array.from(recipients.values());
+}
+
+export async function markWelcomePacketEmailSent(input: {
+  sessionId: string;
+  recipient: WelcomePacketRecipient;
+  sentAt: string;
+  scheduledDate: string;
+  resendEmailId?: string;
+}) {
+  const sheets = await getSheetsClient();
+  const sheetId = getSheetId();
+  if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
+
+  await ensureWelcomePacketSendHeaders();
+  const emailKey = input.recipient.email.trim().toLowerCase();
+  const existing = await sheets.spreadsheets.values.get({
+    spreadsheetId: sheetId,
+    range: `'${WELCOME_SENDS_SHEET_NAME}'!A2:B`,
+  });
+  const alreadySent = (existing.data.values || []).some(
+    (row) => row[0] === input.sessionId && String(row[1] || "").trim().toLowerCase() === emailKey
+  );
+  if (alreadySent) return { alreadySent: true };
+
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: sheetId,
+    range: `'${WELCOME_SENDS_SHEET_NAME}'!A1`,
+    valueInputOption: "RAW",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: {
+      values: [[
+        input.sessionId,
+        input.recipient.email,
+        input.recipient.guardianName,
+        input.recipient.studentNames.join(", "),
+        input.sentAt,
+        input.scheduledDate,
+        input.resendEmailId || "",
+      ]],
+    },
+  });
+  return { alreadySent: false };
 }
 
 export async function setPaid(rowNumber: number, paid: boolean) {
