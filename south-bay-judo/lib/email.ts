@@ -169,6 +169,72 @@ export async function sendRegistrationConfirmationEmail(opts: {
   if (error) throw new Error(error.message || "Failed to send registration confirmation.");
 }
 
+export async function sendWelcomePacketEmail(opts: {
+  to: string;
+  guardianName: string;
+  studentNames: string[];
+  idempotencyKey: string;
+}) {
+  const resend = getResend();
+  if (!resend) throw new Error("Email isn't connected yet — set RESEND_API_KEY.");
+
+  const packetUrl = "https://drive.google.com/file/d/1FUsR1wjemszM6gdDZcdRlCqJ44y_-MaT/view?usp=sharing";
+  const mapUrl = "https://drive.google.com/file/d/16wdlV4D6d7tS-p7Ruwc8a1AG0qNHFIvN/view?usp=sharing";
+  const studentList = opts.studentNames.length
+    ? `<p><strong>New student${opts.studentNames.length > 1 ? "s" : ""}:</strong> ${opts.studentNames.map(escapeHtml).join(", ")}</p>`
+    : "";
+  const html = `<!doctype html>
+  <html><body style="margin:0;background:#f3f0e9;font-family:Arial,sans-serif;color:#171717">
+    <div style="max-width:620px;margin:0 auto;padding:28px 16px">
+      <div style="background:#16191d;color:#fff;padding:28px">
+        <div style="font-size:13px;letter-spacing:1.5px;text-transform:uppercase;color:#d8b45a">South Bay Judo</div>
+        <h1 style="margin:8px 0 0;font-size:28px;line-height:1.2">Welcome to South Bay Judo</h1>
+      </div>
+      <div style="background:#fff;padding:28px">
+        <p style="margin-top:0">Hi ${escapeHtml(opts.guardianName)},</p>
+        <p>We’re excited to welcome your family to South Bay Judo. The Winter 2027 session begins Tuesday, January 12. Classes meet Tuesdays and Thursdays.</p>
+        ${studentList}
+        <p>Please review these materials before your first class:</p>
+        <p><a href="${packetUrl}" style="display:inline-block;margin:4px 8px 4px 0;padding:11px 15px;background:#9c2f1b;color:#fff;text-decoration:none;font-weight:bold">Welcome Packet Part 1 (Pages 1–4)</a>
+        <a href="${mapUrl}" style="display:inline-block;margin:4px 0;padding:11px 15px;background:#16191d;color:#fff;text-decoration:none;font-weight:bold">Open the entrance map</a></p>
+        <p>Your registration receipt has your selected class time. On the first day, check in with the registration chair and bring proof of current USJF membership.</p>
+        <p>Questions? Contact <a href="mailto:registration@southbayjudo.com">registration@southbayjudo.com</a> or call (424) 392-4732.</p>
+        <p>We look forward to seeing you on the mat.</p>
+        <p>South Bay Judo</p>
+      </div>
+      <p style="text-align:center;color:#777;font-size:12px;margin:18px 0">Wilson Park · Dee Hardison Sports Center · 2400 Jefferson St, Torrance, CA 90501</p>
+    </div>
+  </body></html>`;
+
+  const text = `Hi ${opts.guardianName},
+
+We’re excited to welcome your family to South Bay Judo. The Winter 2027 session begins Tuesday, January 12. Classes meet Tuesdays and Thursdays.
+${opts.studentNames.length ? `\nNew student${opts.studentNames.length > 1 ? "s" : ""}: ${opts.studentNames.join(", ")}\n` : ""}
+Please review these materials before your first class:
+Welcome Packet Part 1 (Pages 1–4): ${packetUrl}
+Entrance map: ${mapUrl}
+
+Your registration receipt has your selected class time. On the first day, check in with the registration chair and bring proof of current USJF membership.
+
+Questions? Contact registration@southbayjudo.com or call (424) 392-4732.
+
+We look forward to seeing you on the mat.
+
+South Bay Judo`;
+
+  const { data, error } = await resend.emails.send({
+    from: FROM_ADDRESS,
+    to: opts.to,
+    replyTo: "registration@southbayjudo.com",
+    subject: "Welcome to South Bay Judo — Winter 2027 New Student Information",
+    html,
+    text,
+  }, { idempotencyKey: opts.idempotencyKey });
+
+  if (error) throw new Error(error.message || "Failed to send the welcome packet email.");
+  return data?.id || "";
+}
+
 
 export async function sendGearOrderConfirmationEmail(opts: {
   to: string;
