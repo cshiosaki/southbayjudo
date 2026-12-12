@@ -113,7 +113,7 @@ const WELCOME_SENDS_HEADERS = [
   "Guardian Name",
   "Student Names",
   "Sent At",
-  "Scheduled Date",
+  "Scheduled Date / Trigger",
   "Resend Email ID",
 ];
 
