@@ -193,12 +193,13 @@ from email. Stripe webhooks change the payment status to Paid after a
 successful charge.
 
 ### Winter 2027 new-student welcome packet campaign
-The welcome packet campaign runs at 9:00 a.m. Pacific on January 5, 12, and
-19, 2027. At each run it checks the registration roster for paid students in
-`sess_2027_1q` marked as new, groups notices by guardian email address, and
-sends only to addresses with no prior welcome-packet send recorded. Successful
-sends are recorded in the `Welcome Packet Sends` tab. The existing Stripe
-payment receipt remains separate and unchanged.
+The existing registration confirmation includes the welcome packet Part 1
+PDF and club entrance map for new students in `sess_2027_1q`. That delivery is
+recorded in the `Welcome Packet Sends` tab. The follow-up campaign runs at
+9:00 a.m. Pacific on January 5, 12, and 19, 2027. At each run it checks the
+paid-student roster and sends only to new-student guardian addresses without a
+prior welcome-packet send recorded, then records successful sends in the same
+tab.
 
 The email links to the welcome packet Part 1 PDF and the club entrance map in
 Drive. Both files must remain shared as “Anyone with the link — Viewer” for
