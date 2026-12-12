@@ -104,6 +104,12 @@ export async function sendRegistrationConfirmationEmail(opts: {
   const needsMembership = opts.receipt.students.some(
     (student) => student.needsUsjfMembership ?? student.membershipStatus === "none"
   );
+  const hasNewWinter2027Student = opts.receipt.students.some(
+    (student) => student.registrationStatus === "NEW" && student.session.includes("Winter 2027")
+  );
+  const welcomePacketNotice = hasNewWinter2027Student
+    ? `<div style="margin:24px 0;padding:18px;background:#f7f3eb;border:1px solid #e6e1d8"><strong>Welcome to South Bay Judo</strong><br /><span style="font-size:14px">The Winter 2027 session begins Tuesday, January 12. Classes meet Tuesdays and Thursdays. Please review these materials before your first class:</span><br /><a href="https://drive.google.com/file/d/1FUsR1wjemszM6gdDZcdRlCqJ44y_-MaT/view?usp=sharing" style="display:inline-block;margin:12px 8px 0 0;padding:9px 13px;background:#9c2f1b;color:#fff;text-decoration:none;font-weight:bold">Welcome Packet Part 1 (Pages 1–4)</a><a href="https://drive.google.com/file/d/16wdlV4D6d7tS-p7Ruwc8a1AG0qNHFIvN/view?usp=sharing" style="display:inline-block;margin:12px 0 0;padding:9px 13px;background:#16191d;color:#fff;text-decoration:none;font-weight:bold">Entrance map</a></div>`
+    : "";
   const membershipNotice = needsMembership
     ? `<div style="margin:24px 0;padding:14px 16px;background:#fff4ee;border-left:4px solid #9c2f1b;color:#612014"><strong>Action required: Verify USJF membership</strong><br /><span style="font-size:14px">The participant is enrolled with South Bay Judo. Proof of current USJF membership must be provided before the first class. If membership still needs to be obtained or renewed, use the official USJF website below.</span><br /><a href="https://www.usjf.com/membership-program/" style="display:inline-block;margin-top:12px;padding:9px 13px;background:#9c2f1b;color:#fff;text-decoration:none;font-weight:bold">Go to the USJF membership page</a></div>`
     : "";
@@ -136,6 +142,7 @@ export async function sendRegistrationConfirmationEmail(opts: {
           ${gearRows}
           <tr><td style="padding:18px 0 0;font-size:18px"><strong>${isPaid ? "Total paid" : "Total due"}</strong></td><td style="padding:18px 0 0;text-align:right;font-size:22px"><strong>${money(opts.receipt.total)}</strong></td></tr>
         </table>
+        ${welcomePacketNotice}
         ${membershipNotice}
         <p style="margin:26px 0 0;font-size:14px;color:#5f5a52">Questions? Reply to this email or contact South Bay Judo at (424) 392-4732.</p>
       </div>
@@ -151,7 +158,10 @@ export async function sendRegistrationConfirmationEmail(opts: {
   const membershipText = needsMembership
     ? "\n\nACTION REQUIRED: The participant is enrolled with South Bay Judo. Proof of current USJF membership must be provided before the first class. If membership still needs to be obtained or renewed, visit: https://www.usjf.com/membership-program/"
     : "";
-  const text = `Hi ${opts.guardianName},\n\nWe received your South Bay Judo registration${isPaid ? " and payment" : ""}.\n\nReceipt: ${opts.receipt.receiptNumber}\nRegistered: ${opts.receipt.registeredAt}\nStatus: ${opts.receipt.paymentStatus}\n\n${[...studentLines, ...gearLines].join("\n")}\n\nTotal: ${money(opts.receipt.total)}\n\n${statusDetail}${membershipText}\n\nQuestions? Reply to this email or call (424) 392-4732.\n\nSouth Bay Judo`;
+  const welcomePacketText = hasNewWinter2027Student
+    ? "\n\nWELCOME TO SOUTH BAY JUDO\nThe Winter 2027 session begins Tuesday, January 12. Classes meet Tuesdays and Thursdays. Please review these materials before your first class:\nWelcome Packet Part 1 (Pages 1–4): https://drive.google.com/file/d/1FUsR1wjemszM6gdDZcdRlCqJ44y_-MaT/view?usp=sharing\nEntrance map: https://drive.google.com/file/d/16wdlV4D6d7tS-p7Ruwc8a1AG0qNHFIvN/view?usp=sharing"
+    : "";
+  const text = `Hi ${opts.guardianName},\n\nWe received your South Bay Judo registration${isPaid ? " and payment" : ""}.\n\nReceipt: ${opts.receipt.receiptNumber}\nRegistered: ${opts.receipt.registeredAt}\nStatus: ${opts.receipt.paymentStatus}\n\n${[...studentLines, ...gearLines].join("\n")}\n\nTotal: ${money(opts.receipt.total)}\n\n${statusDetail}${welcomePacketText}${membershipText}\n\nQuestions? Reply to this email or call (424) 392-4732.\n\nSouth Bay Judo`;
 
   const { error } = await resend.emails.send(
     {
