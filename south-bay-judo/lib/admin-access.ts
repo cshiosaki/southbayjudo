@@ -1,3 +1,6 @@
+import { cookies, headers as requestHeaders } from "next/headers";
+export const adminCookie = "__Host-sbj-admin";
+export const sessionSeconds = (remember:unknown) => remember===true ? 7*86400 : 4*3600;
 import { createHmac, randomBytes } from "node:crypto";
 import { Resend } from "resend";
 import { getSheetsClient, getSheetId, ensureSheetTabExists } from "./sheets";
@@ -30,6 +33,12 @@ async function directory(create=false){
 }
 
 export async function adminIdentity(password:unknown, logout=false):Promise<{email:string;owner:boolean}|null>{
+  if(password==="sbj-cookie"){
+    const h=requestHeaders();
+    if(h.get("sec-fetch-site")!=="same-origin" || !h.get("content-type")?.startsWith("application/json")) return null;
+    password=cookies().get(adminCookie)?.value;
+    if(typeof password!=="string" || !password.startsWith("sbj1.")) return null;
+  }
   if(legacyOwner(password)) return {email:"Shared admin",owner:true};
   if(typeof password!=="string" || !/^sbj1\.[a-f0-9]{64}$/.test(password)) return null;
   try{
@@ -41,7 +50,7 @@ export async function adminIdentity(password:unknown, logout=false):Promise<{ema
   } catch {return null;}
 }
 
-export async function accountAction(body:{action:string;password?:string;email?:string;code?:string;role?:string}){
+export async function accountAction(body:{action:string;password?:string;email?:string;code?:string;role?:string;remember?:boolean}){
   const action=body.action;
   if(action==="logout") return {ok:!!await adminIdentity(body.password,true)};
   const manage=["list","enable","disable"].includes(action);
@@ -78,7 +87,7 @@ export async function accountAction(body:{action:string;password?:string;email?:
   }
   const code=typeof body.code==="string"?body.code.trim().toUpperCase():"";
   if(!code || age<0 || age>=600000 || !r[4] || r[4]!==hash("code",email,r[2],r[5],code)) return null;
-  const token="sbj1."+random(32), expires=String(Date.now()+4*3600000);
+  const token="sbj1."+random(32), expires=String(Date.now()+sessionSeconds(body.remember)*1000);
   await db.write(n,"E",["","",hash("session",email,r[2],expires,token),expires]);
   return {token,email,owner:r[1]==="Owner"};
 }

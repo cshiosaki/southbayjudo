@@ -8,12 +8,13 @@ export async function access(payload:object){
 }
 const button="px-4 py-2 bg-ink text-white font-display disabled:opacity-50";
 export function EmailLogin({login}:{login:(token:string,email:string,owner:boolean)=>Promise<void>}){
+  const [remember,setRemember]=useState(false);
   const [email,setEmail]=useState(""),[code,setCode]=useState(""),[sent,setSent]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   async function submit(){
     setBusy(true);setError("");
     try{
-      const data=await access({email,code,action:sent?"verify":"request"});
+      const data=await access({email,code,remember,action:sent?"verify":"request"});
       if(sent) await login(data.token,data.email,!!data.owner);
       else setSent(true);
     }catch(e){setError(e instanceof Error?e.message:"Please try again.");}
@@ -21,6 +22,12 @@ export function EmailLogin({login}:{login:(token:string,email:string,owner:boole
   }
   return <form onSubmit={e=>{e.preventDefault();submit();}} className="space-y-4 mb-6">
     <label className="block text-sm">Admin email<input className="block w-full mt-1" type="email" autoComplete="email" value={email} required readOnly={sent} onChange={e=>setEmail(e.target.value)}/></label>
+    <label className="flex gap-2 items-start text-sm">
+      <input type="checkbox" className="mt-1" checked={remember} onChange={e=>setRemember(e.target.checked)}/>
+      <span>Stay signed in for 7 days on this device
+        <span className="block text-xs text-ink/70">Use only on a private device. Standard sign-in lasts 4 hours.</span>
+      </span>
+    </label>
     {sent && <>
       <p className="text-sm">If this address has access, check your email for a code. It expires in 10 minutes.</p>
       <label className="block text-sm">Sign-in code<input className="block w-full mt-1" autoComplete="one-time-code" required value={code} onChange={e=>setCode(e.target.value)}/></label>

@@ -2,7 +2,7 @@
 
 import RegistrationEditor from "@/components/RegistrationEditor";
 import { AccessManager, EmailLogin, access } from "@/components/AdminAccounts";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { SessionConfig, ClassTimeConfig } from "@/lib/sessions";
 import { GI_SIZES } from "@/lib/sessions";
 
@@ -250,6 +250,16 @@ export default function AdminPage() {
     setClassTimes(classTimes.map((c, idx) => (idx === i ? { ...c, ...patch } : c)));
   }
 
+  const [restoring,setRestoring]=useState(true);
+  useEffect(()=>{
+    let active=true;
+    access({action:"restore"}).then(async data=>{
+      if(active && data.user) await emailLogin("sbj-cookie",data.user.email,data.user.owner);
+    }).catch(()=>{if(active) setError("Could not restore your session. Refresh or sign in again.");})
+      .finally(()=>{if(active)setRestoring(false);});
+    return ()=>{active=false;};
+  },[]);
+  if(restoring) return <main className="max-w-sm mx-auto px-6 py-24" role="status">Checking admin sign-in…</main>;
   if (!unlocked) {
     return (
       <main className="max-w-sm mx-auto px-6 py-24">
