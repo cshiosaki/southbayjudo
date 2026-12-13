@@ -3,7 +3,7 @@ import Stripe from "stripe";
 import { appendRegistrations, sheetsConfigured, type StoredRegistrationOrder } from "@/lib/sheets";
 import { getSiteConfig } from "@/lib/config-store";
 import { getStripe, stripeConfigured } from "@/lib/stripe";
-import { DUMMY_SIZES, DUFFLE_SIZES, GI_PURCHASE_SIZES, GI_SIZES, SWEATSHIRT_SIZES, TSHIRT_SIZES } from "@/lib/sessions";
+import { DUMMY_SIZES, DUFFLE_SIZES, GI_PURCHASE_SIZES, SWEATSHIRT_SIZES, TSHIRT_SIZES } from "@/lib/sessions";
 
 type RawStudent = Record<string, unknown>;
 
@@ -96,8 +96,13 @@ export async function processRegistration(req: NextRequest, testMode = false) {
       }
       const isLateOrTransfer = false;
       const sessionFee = tierPrice;
-      const gi = student.giSizeId ? GI_SIZES.find((item) => item.id === student.giSizeId) : undefined;
+      const gi = student.giSizeId ? GI_PURCHASE_SIZES.find((item) => item.id === student.giSizeId) : undefined;
       if (student.giSizeId && !gi) throw new Error("Invalid gi selection.");
+      const ownsGi = student.ownsGi === true;
+      if (gi && ownsGi) throw new Error("Choose either a gi size or the ownership option.");
+      if (isNewStudent && !gi && !ownsGi) {
+        throw new Error(`Choose a gi size for ${firstName} or confirm they already own a South Bay Judo gi.`);
+      }
 
       return {
         sessionId,
@@ -123,6 +128,7 @@ export async function processRegistration(req: NextRequest, testMode = false) {
         autoRenew: Boolean(student.autoRenew),
         sessionFee,
         gi,
+        ownsGi,
       };
     });
 
@@ -292,7 +298,7 @@ export async function processRegistration(req: NextRequest, testMode = false) {
       student.medicalNotes, student.membershipStatus, student.membershipOrg, student.memberIdNumber,
       student.membershipExpires, student.photoConsent, student.signedByName,
       student.autoRenew ? "Yes" : "No", String(student.sessionFee), "No",
-      index === 0 ? extrasNote : "", receiptNumber, "Payment pending", checkout.id,
+      [student.ownsGi ? "Already owns a South Bay Judo gi" : student.gi ? `Gi — ${student.gi.label}` : "", index === 0 ? extrasNote : ""].filter(Boolean).join(" | "), receiptNumber, "Payment pending", checkout.id,
       index === 0 ? JSON.stringify(storedOrder) : "", "", guardian.emailOptIn === false ? "No" : "Yes",
     ]);
 

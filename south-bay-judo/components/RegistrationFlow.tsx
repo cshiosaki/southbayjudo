@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import type { SessionConfig, ClassTimeConfig } from "@/lib/sessions";
 import {
-  GI_SIZES,
   GI_PURCHASE_SIZES,
   TSHIRT_SIZES,
   SWEATSHIRT_SIZES,
@@ -19,7 +18,7 @@ import {
  * - No late registration or prorated fees are offered for 2027 sessions.
  * - USJF is the required federation; $80/yr individually, with a cheaper
  *   family plan once 3+ household members need membership.
- * - Gi is a per-student optional add-on; practice dummies and duffle bags
+ * - New students choose a gi or confirm ownership; practice dummies and duffle bags
  *   are family-level add-ons picked once at the end.
  *
  * Session dates/prices/class times are fetched from /api/site-config at
@@ -279,7 +278,7 @@ export default function RegistrationFlow({
           beltRank: nextStudent.beltRank || "",
           emergencyContact: nextStudent.emergencyContact || "",
           emergencyPhone: nextStudent.emergencyPhone || "",
-          isNewStudent: false,
+          isNewStudent: false, giSizeId: "",
         });
         setEntryMode("new");
         setReturningStatus("idle");
@@ -328,8 +327,9 @@ export default function RegistrationFlow({
 
   const positions = familyPositions(students);
   const sessionFeeTotal = students.reduce((sum, s) => sum + sessionFeeFor(s, sessions.find((x) => x.id === s.sessionId), positions[s.id]), 0);
-  const giTotal =
-    students.reduce((sum, s) => sum + (GI_SIZES.find((g) => g.id === s.giSizeId)?.price ?? 0), 0) +
+  const studentGiTotal =
+    students.reduce((sum, s) => sum + (GI_PURCHASE_SIZES.find((g) => g.id === s.giSizeId)?.price ?? 0), 0);
+  const giTotal = studentGiTotal +
     giOrders.reduce((sum, id) => sum + (GI_PURCHASE_SIZES.find((g) => g.id === id)?.price ?? 0), 0);
 
   const noMembershipCount = students.filter(needsUsjfMembership).length;
@@ -359,7 +359,7 @@ export default function RegistrationFlow({
       if (data.found) {
         setDraft((current) => ({
           ...current,
-          isNewStudent: false,
+          isNewStudent: false, giSizeId: "",
           beltRank: data.student?.beltRank || current.beltRank,
         }));
         setPreviousLookupState("found");
@@ -418,7 +418,8 @@ export default function RegistrationFlow({
               membershipOrg: s.membershipOrg,
               memberIdNumber: s.memberIdNumber,
               membershipExpires: s.membershipExpires,
-              giSizeId: s.giSizeId,
+              giSizeId: s.giSizeId === "owned" ? "" : s.giSizeId,
+                ownsGi: s.giSizeId === "owned",
               photoConsent: s.photoConsent,
               signedByName: s.signedByName,
               autoRenew: s.autoRenew,
@@ -717,7 +718,7 @@ export default function RegistrationFlow({
             const session = sessions.find((x) => x.id === s.sessionId);
             const classTime = classTimes.find((x) => x.id === s.classTimeId);
             const fee = sessionFeeFor(s, session, positions[s.id]);
-            const giPrice = GI_SIZES.find((g) => g.id === s.giSizeId)?.price ?? 0;
+            const giPrice = GI_PURCHASE_SIZES.find((g) => g.id === s.giSizeId)?.price ?? 0;
             const needsUsjf = needsUsjfMembership(s);
             const sessionIndex = sessions.findIndex((item) => item.id === s.sessionId);
             const nextRegularSession = sessions
@@ -758,8 +759,10 @@ export default function RegistrationFlow({
                     </span>
                     <span>${fee}</span>
                   </div>
-                  {s.giSizeId && (
-                    <div className="p-3 flex justify-between"><span>Gi ({GI_SIZES.find((g) => g.id === s.giSizeId)?.label})</span><span>${giPrice}</span></div>
+                  {s.giSizeId === "owned" ? (
+                    <div className="p-3">Already owns a South Bay Judo gi · No charge</div>
+                  ) : s.giSizeId && (
+                    <div className="p-3 flex justify-between"><span>Gi ({GI_PURCHASE_SIZES.find((g) => g.id === s.giSizeId)?.label})</span><span>${giPrice}</span></div>
                   )}
                   {needsUsjf && (
                     <div className="p-3 text-xs text-belt">No current USJF membership confirmed — must register or renew directly at usjf.org</div>
@@ -810,7 +813,7 @@ export default function RegistrationFlow({
 
                 <div className="bg-ink text-canvas p-5 flex justify-between items-center mb-6">
           <span className="font-display text-xl">Registration subtotal</span>
-          <span className="font-display text-3xl text-gold">${sessionFeeTotal}</span>
+          <span className="font-display text-3xl text-gold">${sessionFeeTotal + studentGiTotal}</span>
         </div>
 
         <button
@@ -821,7 +824,7 @@ export default function RegistrationFlow({
           Continue to Order Gear
         </button>
         <p className="mt-3 text-xs text-ink/55">
-          Gear is optional. On the next page you can add a gi, practice dummy, duffle bag, apparel, or a special purchase — or skip directly to payment.
+          Additional gear is optional. Any gi selected above is already included.
         </p>
       </main>
     );
@@ -834,7 +837,7 @@ export default function RegistrationFlow({
           <p className="font-display uppercase tracking-[0.14em] text-belt mb-2">Registration · Optional merchandise</p>
           <h1 className="font-display text-5xl mb-2">Order Gear</h1>
           <p className="text-ink/60">
-            Add anything you need, or leave everything blank and continue to payment.
+            Any gi selected during registration is already included. Only add another gi here if you need an extra.
           </p>
         </div>
 
@@ -850,7 +853,7 @@ export default function RegistrationFlow({
           <div className="mb-8">
             <div className="flex items-end justify-between gap-4 mb-4">
               <div>
-                <h3 className="font-display text-3xl">Judo Gi</h3>
+                <h3 className="font-display text-3xl">Additional Judo Gi</h3>
                 <p className="text-sm text-ink/60 mt-1">White gi with South Bay Judo embroidery included.</p>
               </div>
               <a href="/gi-size-chart" target="_blank" className="text-sm underline decoration-belt decoration-2 underline-offset-2">
@@ -1176,7 +1179,7 @@ export default function RegistrationFlow({
               <input type="radio" checked={draft.isNewStudent} onChange={() => setDraft({ ...draft, isNewStudent: true, isLateOrTransfer: false })} /> New student
             </label>
             <label className="flex items-center gap-2 text-sm">
-              <input type="radio" checked={!draft.isNewStudent} onChange={() => setDraft({ ...draft, isNewStudent: false, isLateOrTransfer: false, classesRemaining: "" })} /> Returning student
+              <input type="radio" checked={!draft.isNewStudent} onChange={() => setDraft({ ...draft, isNewStudent: false, giSizeId: "", isLateOrTransfer: false, classesRemaining: "" })} /> Returning student
             </label>
           </div>
 
@@ -1600,10 +1603,31 @@ export default function RegistrationFlow({
             </p>
           )}
 
+          {draft.isNewStudent && (
+            <fieldset className="mb-6 border border-ink/20 bg-card p-4">
+              <legend className="font-display text-xl px-1">Judo gi for {draft.firstName} (required)</legend>
+              <p className="text-sm mb-3">New students need a white gi with South Bay Judo embroidery. Choose a size to purchase one or confirm you already own one.</p>
+              <a href="/gi-size-chart" target="_blank" rel="noopener noreferrer" className="text-sm underline text-belt">View gi size chart</a>
+              <label className="block mt-3">
+                <span className="block text-sm mb-1">Purchase a gi</span>
+                <select className="w-full" value={draft.giSizeId === "owned" ? "" : draft.giSizeId}
+                  onChange={(e) => setDraft({ ...draft, giSizeId: e.target.value })}>
+                  <option value="">Choose a size</option>
+                  {GI_PURCHASE_SIZES.map((g) => <option key={g.id} value={g.id}>{g.label} — ${g.price}</option>)}
+                </select>
+              </label>
+              <label className="flex gap-2 items-start mt-4 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={draft.giSizeId === "owned"}
+                  onChange={(e) => setDraft({ ...draft, giSizeId: e.target.checked ? "owned" : "" })} />
+                I already own a South Bay Judo gi (no charge)
+              </label>
+            </fieldset>
+          )}
+
           <div className="flex gap-4">
             <button onClick={() => setStep("info")} className="text-ink/60 underline font-display text-lg">Back</button>
             <button
-              disabled={draftMembershipMismatch}
+              disabled={draftMembershipMismatch || (draft.isNewStudent && !draft.giSizeId)}
               onClick={() => setStep("waiver")}
               className="bg-belt text-card px-6 py-3 font-display text-lg tracking-wide disabled:opacity-30"
             >
