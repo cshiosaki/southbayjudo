@@ -1,5 +1,7 @@
 "use client";
 
+import RegistrationEditor from "@/components/RegistrationEditor";
+import { AccessManager, EmailLogin, access } from "@/components/AdminAccounts";
 import { useState } from "react";
 import type { SessionConfig, ClassTimeConfig } from "@/lib/sessions";
 import { GI_SIZES } from "@/lib/sessions";
@@ -12,6 +14,7 @@ function isExpired(dateStr: string): boolean {
 }
 
 interface RosterRow {
+  revision:string;
   rowNumber: number;
   timestamp: string;
   sessionId: string;
@@ -65,7 +68,11 @@ export default function AdminPage() {
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState("");
 
-  async function loadRoster(sessionId: string) {
+  const [editing,setEditing]=useState<RosterRow|null>(null);
+  const [identity,setIdentity]=useState("");
+  const [owner,setOwner]=useState(true);
+  const [notice,setNotice]=useState("");
+  async function loadRoster(sessionId: string, credential=password) {
     setRosterSessionId(sessionId);
     setRosterLoading(true);
     setRosterError("");
@@ -73,7 +80,7 @@ export default function AdminPage() {
       const res = await fetch("/api/admin/roster", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password, sessionId }),
+        body: JSON.stringify({ password:credential, sessionId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -82,18 +89,16 @@ export default function AdminPage() {
         return;
       }
       setRoster(data.rows);
-    } finally {
+    } catch { setRosterError("Could not refresh the roster."); setRoster([]); } finally {
       setRosterLoading(false);
     }
   }
 
-  async function togglePaid(row: RosterRow) {
-    setRoster(roster.map((r) => (r.rowNumber === row.rowNumber ? { ...r, paid: !r.paid } : r)));
-    await fetch("/api/admin/roster/mark-paid", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password, rowNumber: row.rowNumber, paid: !row.paid }),
-    });
+  async function emailLogin(token:string,email:string,isOwner:boolean) {
+    const config=await (await fetch("/api/site-config")).json();
+    setSessions(config.sessions); setClassTimes(config.classTimes); setMembershipFee(config.membershipFee);
+    setPassword(token); setIdentity(email); setOwner(isOwner); setUnlocked(true);
+    loadRoster(config.sessions?.find((s:SessionConfig)=>s.registrationOpen)?.id || "sess_2027_1q",token);
   }
 
   const [reminderState, setReminderState] = useState<Record<number, "sending" | "sent" | string>>({});
@@ -180,6 +185,8 @@ export default function AdminPage() {
     return (
       <main className="max-w-sm mx-auto px-6 py-24">
         <h1 className="font-display text-4xl mb-6">Admin</h1>
+        <EmailLogin login={emailLogin}/>
+        <details className="border-t border-ink/20 pt-4"><summary className="cursor-pointer mb-4 text-sm">Use admin password</summary>
         <input
           type="password"
           placeholder="Admin password"
@@ -195,20 +202,30 @@ export default function AdminPage() {
           className="bg-belt text-card px-6 py-3 font-display text-lg tracking-wide disabled:opacity-30"
         >
           {loading ? "Checking..." : "Unlock"}
-        </button>
+        </button></details>
       </main>
     );
   }
 
   return (
     <main className="max-w-4xl mx-auto px-6 py-16">
-      <h1 className="font-display text-5xl mb-6">Admin</h1>
+      <div className="flex justify-between items-center gap-3 flex-wrap mb-5">
+        <h1 className="font-display text-5xl">Admin</h1>
+        <div className="text-sm">{identity || "Shared admin"} · {owner?"Owner":"Roster admin"} <button className="underline ml-3" onClick={async()=>{try{if(identity) await access({action:"logout",password});}finally{window.location.replace("/admin");}}}>Sign out</button></div>
+      </div>
+      {owner && <AccessManager password={password}/>}
+      {editing && <RegistrationEditor row={editing} password={password} sessions={sessions} classes={classTimes}
+        identity={identity} close={()=>setEditing(null)} saved={id=>{
+          setNotice("Saved changes for "+editing.firstName+" "+editing.lastName+".");
+          setEditing(null); loadRoster(rosterSessionId ? id : "");
+        }}/>}
+      {owner && <>
       <a
         href="/test-register"
         className="mb-8 inline-block border border-belt bg-belt/5 px-5 py-3 font-display text-lg text-belt"
       >
         Test January 2027 registration (no payment)
-      </a>
+      </a></>}
 
       <div className="flex gap-2 mb-10 border-b border-ink/15">
         <button
@@ -219,7 +236,7 @@ export default function AdminPage() {
         >
           Roster
         </button>
-        <button
+        {owner && <><button
           onClick={() => setTab("events")}
           className={`font-display text-lg px-4 py-2 -mb-px border-b-2 ${
             tab === "events" ? "border-belt text-belt" : "border-transparent text-ink/50"
@@ -234,7 +251,7 @@ export default function AdminPage() {
           }`}
         >
           Site Settings
-        </button>
+        </button></>}
       </div>
 
       {tab === "roster" && (
@@ -261,6 +278,7 @@ export default function AdminPage() {
             </button>
           </div>
 
+          {notice && <p className="mb-3" role="status">{notice}</p>}
           {rosterLoading && <p className="text-ink/50 text-sm">Loading…</p>}
           {rosterError && <p className="text-belt text-sm mb-4">{rosterError}</p>}
 
@@ -306,14 +324,10 @@ export default function AdminPage() {
                         DOB {r.dateOfBirth} · {r.classTime} · {r.sessionLabel} · ${r.sessionFeeCharged || "0"} charged
                       </p>
                     </div>
-                    <button
-                      onClick={() => togglePaid(r)}
-                      className={`text-xs px-3 py-1.5 font-display tracking-wide shrink-0 ${
-                        r.paid ? "bg-mat text-card" : "bg-belt text-card"
-                      }`}
-                    >
-                      {r.paid ? "Paid ✓" : "Mark paid"}
-                    </button>
+                    <div className="flex flex-wrap justify-end gap-2 items-center">
+                      <span className="text-xs font-semibold">{r.paid?"Paid ✓":"Unpaid"}</span>
+                      <button onClick={()=>{setNotice("");setEditing(r);}} className="bg-ink text-canvas px-3 py-2 font-display text-sm">Edit Registration</button>
+                    </div>
                   </div>
                   <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-ink/80 mb-2">
                     <p>

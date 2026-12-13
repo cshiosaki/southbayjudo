@@ -1,3 +1,4 @@
+import { adminIdentity } from "@/lib/admin-access";
 import { NextRequest, NextResponse } from "next/server";
 import { readRoster, sheetsConfigured } from "@/lib/sheets";
 
@@ -5,7 +6,7 @@ import { readRoster, sheetsConfigured } from "@/lib/sheets";
 export async function POST(req: NextRequest) {
   const { password, sessionId } = await req.json();
 
-  if (!process.env.ADMIN_PASSWORD || password !== process.env.ADMIN_PASSWORD) {
+  if (!await adminIdentity(password)) {
     return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
   }
   if (!sheetsConfigured()) {

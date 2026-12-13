@@ -14,6 +14,7 @@ const NAV = [
   { href: "/shop", label: "Order Gear" },
   { href: "/support", label: "Support" },
   { href: "/visitor", label: "Visitor Check-In" },
+  { href: "/admin", label: "Admin" },
 ];
 
 export default function MainNavigation() {
@@ -36,7 +37,7 @@ export default function MainNavigation() {
               "rounded-sm border-b-[3px] px-2 py-2 font-medium transition-colors focus-visible:outline-offset-2 sm:px-3 " +
               (isActive
                 ? "border-[#C7A76C] bg-[#9C3B28] text-white shadow-sm"
-                : "border-transparent text-canvas hover:border-[#C7A76C] hover:bg-white/10 hover:text-gold")
+                : item.href === "/admin" ? "border-gold bg-white/10 text-gold hover:bg-white/20" : "border-transparent text-canvas hover:border-[#C7A76C] hover:bg-white/10 hover:text-gold")
             }
           >
             {item.label}

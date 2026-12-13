@@ -1,3 +1,4 @@
+import { adminIdentity } from "@/lib/admin-access";
 import { NextRequest, NextResponse } from "next/server";
 import { sendUsjfReminderEmail, emailConfigured } from "@/lib/email";
 
@@ -6,7 +7,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { password, guardianEmail, guardianName, studentName, reason, expiresDate } = body;
 
-  if (!process.env.ADMIN_PASSWORD || password !== process.env.ADMIN_PASSWORD) {
+  if (!await adminIdentity(password)) {
     return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
   }
   if (!emailConfigured()) {

@@ -1,3 +1,4 @@
+import { adminIdentity } from "@/lib/admin-access";
 import { NextRequest, NextResponse } from "next/server";
 
 /**
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
-  if (password !== process.env.ADMIN_PASSWORD) {
+  if (!(await adminIdentity(password))?.owner) {
     return NextResponse.json({ error: "Incorrect password." }, { status: 401 });
   }
 

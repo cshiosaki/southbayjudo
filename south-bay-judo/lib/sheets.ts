@@ -1,4 +1,8 @@
-import { google } from "googleapis";
+import { createHash } from "node:crypto";
+import { getSiteConfig } from "./config-store";
+import { GI_PURCHASE_SIZES } from "./sessions";
+import { editableColumns, type FormValues, type EditSnapshot } from "./registration-fields";
+import { google, type sheets_v4 } from "googleapis";
 
 /**
  * Uses a single Google Sheet (living in your Drive) as the roster
@@ -146,7 +150,7 @@ function getAuth() {
   }
 }
 
-function getSheetId() {
+export function getSheetId() {
   return process.env.GOOGLE_SHEET_ID || null;
 }
 
@@ -154,7 +158,7 @@ export function sheetsConfigured() {
   return !!getAuth() && !!getSheetId();
 }
 
-async function getSheetsClient() {
+export async function getSheetsClient() {
   const auth = getAuth();
   if (!auth) return null;
   return google.sheets({ version: "v4", auth });
@@ -167,14 +171,14 @@ async function ensureHeaders() {
 
   // Migrate the legacy registration sheet by physically removing the old "Gi Size"
   // column so all existing data stays aligned with the current schema.
-  const headerProbe = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: "A1:AM1" });
+  const headerProbe = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: "'Registration Data'!A1:AM1" });
   const existingHeaders = headerProbe.data.values?.[0] || [];
   if (existingHeaders[26] === "Gi Size") {
     const spreadsheet = await sheets.spreadsheets.get({
       spreadsheetId: sheetId,
-      fields: "sheets.properties(sheetId,index)",
+      fields: "sheets.properties(sheetId,index,title)",
     });
-    const firstSheetId = spreadsheet.data.sheets?.find((sheet) => sheet.properties?.index === 0)?.properties?.sheetId;
+    const firstSheetId = spreadsheet.data.sheets?.find((sheet) => sheet.properties?.title === "Registration Data")?.properties?.sheetId;
     if (typeof firstSheetId === "number") {
       await sheets.spreadsheets.batchUpdate({
         spreadsheetId: sheetId,
@@ -194,12 +198,12 @@ async function ensureHeaders() {
     }
   }
 
-  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `A1:${LAST_COLUMN}1` });
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'Registration Data'!A1:${LAST_COLUMN}1` });
   const currentHeaders = res.data.values?.[0] || [];
   if (HEADERS.some((header, index) => currentHeaders[index] !== header)) {
     await sheets.spreadsheets.values.update({
       spreadsheetId: sheetId,
-      range: `A1:${LAST_COLUMN}1`,
+      range: `'Registration Data'!A1:${LAST_COLUMN}1`,
       valueInputOption: "RAW",
       requestBody: { values: [HEADERS] },
     });
@@ -217,7 +221,7 @@ export async function appendRegistrations(rows: string[][]) {
   await ensureHeaders();
   await sheets.spreadsheets.values.append({
     spreadsheetId: sheetId,
-    range: "A1",
+    range: "'Registration Data'!A1",
     valueInputOption: "RAW",
     insertDataOption: "INSERT_ROWS",
     requestBody: { values: rows },
@@ -294,7 +298,7 @@ export async function appendPaidGearOrderRowsIfMissing(rows: GearOrderRow[]) {
 }
 
 
-async function ensureSheetTabExists(title: string) {
+export async function ensureSheetTabExists(title: string) {
   const sheets = await getSheetsClient();
   const sheetId = getSheetId();
   if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
@@ -384,6 +388,7 @@ export async function appendGuestRegistration(row: {
 }
 
 export interface RosterRow {
+  revision: string;
   rowNumber: number; // the Sheet's actual row — needed to target updates like marking paid
   timestamp: string;
   sessionId: string;
@@ -425,10 +430,11 @@ export async function readRoster(sessionId?: string): Promise<RosterRow[]> {
   const sheetId = getSheetId();
   if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
 
-  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `A2:${LAST_COLUMN}` });
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: sheetId, range: `'Registration Data'!A2:${LAST_COLUMN}` });
   const values = res.data.values || [];
 
   const rows: RosterRow[] = values.map((v, i) => ({
+    revision: digest(v),
     rowNumber: i + 2, // +2 to account for the header row and 1-indexing
     timestamp: v[0] || "",
     sessionId: v[1] || "",
@@ -465,7 +471,7 @@ export async function readRoster(sessionId?: string): Promise<RosterRow[]> {
     emailOptIn: v[37] !== "No",
   }));
 
-  return sessionId ? rows.filter((r) => r.sessionId === sessionId) : rows;
+  return rows.filter(r => r.sessionId && (!sessionId || r.sessionId === sessionId));
 }
 
 export interface WelcomePacketRecipient {
@@ -597,7 +603,7 @@ export async function setPaid(rowNumber: number, paid: boolean) {
   if (!sheets || !sheetId) throw new Error("Google Sheets isn't connected yet.");
   await sheets.spreadsheets.values.update({
     spreadsheetId: sheetId,
-    range: `${PAID_COLUMN}${rowNumber}`,
+    range: `'Registration Data'!${PAID_COLUMN}${rowNumber}`,
     valueInputOption: "RAW",
     requestBody: { values: [[paid ? "Yes" : "No"]] },
   });
@@ -643,7 +649,7 @@ export async function updateRegistrationPayment(
   await ensureHeaders();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
-    range: `A2:${LAST_COLUMN}`,
+    range: `'Registration Data'!A2:${LAST_COLUMN}`,
   });
   const values = res.data.values || [];
   const matchingRows = values
@@ -660,8 +666,8 @@ export async function updateRegistrationPayment(
     requestBody: {
       valueInputOption: "RAW",
       data: matchingRows.flatMap(({ rowNumber }) => [
-        { range: `${PAID_COLUMN}${rowNumber}`, values: [[paid ? "Yes" : "No"]] },
-        { range: `${PAYMENT_STATUS_COLUMN}${rowNumber}`, values: [[paymentStatus]] },
+        { range: `'Registration Data'!${PAID_COLUMN}${rowNumber}`, values: [[paid ? "Yes" : "No"]] },
+        { range: `'Registration Data'!${PAYMENT_STATUS_COLUMN}${rowNumber}`, values: [[paymentStatus]] },
       ]),
     },
   });
@@ -681,7 +687,7 @@ export async function markRegistrationReceiptEmailSent(receiptNumber: string) {
 
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: sheetId,
-    range: `A2:${LAST_COLUMN}`,
+    range: `'Registration Data'!A2:${LAST_COLUMN}`,
   });
   const rowNumbers = (res.data.values || [])
     .map((row, index) => ({ row, rowNumber: index + 2 }))
@@ -695,7 +701,7 @@ export async function markRegistrationReceiptEmailSent(receiptNumber: string) {
     requestBody: {
       valueInputOption: "RAW",
       data: rowNumbers.map((rowNumber) => ({
-        range: `${RECEIPT_EMAIL_SENT_COLUMN}${rowNumber}`,
+        range: `'Registration Data'!${RECEIPT_EMAIL_SENT_COLUMN}${rowNumber}`,
         values: [["Yes"]],
       })),
     },
@@ -967,4 +973,145 @@ export async function saveInstructorRegistration(row: string[]) {
     requestBody: { values: [row] },
   });
   return "registered";
+}
+
+// Registration and gear updates share one atomic Sheets batch with the audit entry.
+export class RegistrationEditError extends Error {}
+const digest = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const LOG = "Registration History";
+const logHeaders = ["Time (UTC)", "Registration key", "Receipt", "Student", "Admin (entered)", "Reason", "Changes", "Adjustment USD"];
+const marker = "Admin gi: ";
+const clean = (v: unknown, limit = 160) => {
+  if (typeof v !== "string" || v.length > limit || /[\r\n\0]/.test(v))
+    throw new RegistrationEditError("Check your entry length and remove any line breaks.");
+  return v.trim();
+};
+const cells = (items: string[]) => ({values: items.map(stringValue => ({userEnteredValue:{stringValue}}))});
+const yes = (s:string) => /^(true|yes)$/i.test(s);
+const stale = "This record changed. Close the editor and refresh the roster before editing.";
+
+export async function editRegistration(body: {
+  rowNumber:number; action:"read"|"save"; revision:string; version:string;
+  actor:string; reason:string; fields:FormValues; adjustment:string; gi:string; gearPaid:string;
+}) {
+  const sheets = await getSheetsClient();
+  const spreadsheetId = getSheetId();
+  if (!sheets || !spreadsheetId) throw new RegistrationEditError("Google Sheets is unavailable.");
+  const meta = await sheets.spreadsheets.get({spreadsheetId, fields:"sheets(properties(sheetId,title))"});
+  const idFor = (title:string) => meta.data.sheets?.find(s => s.properties?.title === title)?.properties?.sheetId;
+  const rid = idFor("Registration Data"), gid = idFor(GEAR_SHEET_NAME);
+  let lid = idFor(LOG);
+  if (rid == null || gid == null) throw new RegistrationEditError("Registration Data or Gear Orders is missing.");
+  const ranges = ["'Registration Data'!A1:AL", "'Gear Orders'!A1:M"];
+  if (lid != null) ranges.push("'Registration History'!A1:H");
+  const res = await sheets.spreadsheets.values.batchGet({spreadsheetId,ranges});
+  const rows = (i:number):string[][] => res.data.valueRanges?.[i]?.values || [];
+  const reg = rows(0), gear = rows(1), log = rows(2);
+  if (HEADERS.some((h,i)=>reg[0]?.[i]!==h) || GEAR_HEADERS.some((h,i)=>gear[0]?.[i]!==h) ||
+    (lid!=null && logHeaders.some((h,i)=>log[0]?.[i]!==h)))
+    throw new RegistrationEditError("A sheet header has changed. Check the column layout before editing.");
+  const n = body.rowNumber - 1, row = reg[n];
+  if (!row?.[1] || !row[6] || !row[7] || digest(row)!==body.revision) throw new RegistrationEditError(stale);
+  const name = row[6]+" "+row[7], receipt = row[32] || "";
+  const key = digest([receipt,row[0],name,row[8]]);
+  const linked = gear.map((g,i)=>({g,i})).filter(({g})=>
+    !!receipt && g[3]===receipt && /^(Judo Gi|Gi|White Judo Gi)$/i.test(g[4]) );
+  const mine = linked.filter(({g})=>g[2]?.trim().toLowerCase()===name.toLowerCase());
+  const existing = mine[0];
+  const locked = mine.length>1 || !!existing && (yes(existing.g[10]) || existing.g[11] || Number(existing.g[6])!==1);
+  const extra = row[31] || "";
+  const note = extra.split(" | ").find(s=>s.startsWith(marker))?.slice(marker.length);
+  const gi = existing ? GI_PURCHASE_SIZES.find(s=>s.label===existing.g[5])?.id || "legacy" :
+    (note==="Owned" || (!note && extra.startsWith("Already owns a South Bay Judo gi"))) ? "owned" : "";
+  const gearPaid = existing && yes(existing.g[8]) ? "Yes" : "No";
+  const history = log.filter(h=>h[1]===key).reverse();
+  const fields:FormValues = {};
+  for (const i of editableColumns) fields[i] = [4,5,30].includes(i) ? (yes(row[i])?"Yes":"No") : row[i] || "";
+  const snapshot:EditSnapshot = {
+    version:digest([row,linked,history.length]),fields,labels:HEADERS,receipt,payment:row[33]||"",
+    gi,gearPaid,gearLocked:!!locked || !receipt,
+    gearInfo:linked.map(({g})=>[g[2]||"Family",g[5],"Qty "+g[6],yes(g[8])?"Paid":"Unpaid",yes(g[10])?"Distributed":""].filter(Boolean).join(" · ")).join("; "),
+    history:history.map(h=>[h[0],h[4],h[5],h[6],h[7]||""])
+  };
+  if (body.action==="read") return snapshot;
+  if (body.version!==snapshot.version) throw new RegistrationEditError(stale);
+  const actor = clean(body.actor,200), reason=clean(body.reason,300);
+  if (!actor || !reason) throw new RegistrationEditError("Enter your name and the reason for the change.");
+  const next = [...row], changes:string[]=[];
+  const set = (i:number,value:string) => {
+    if ((row[i]||"")===value) return;
+    next[i]=value;
+    if (i!==31) changes.push(HEADERS[i]+" · "+(row[i]||"—")+" → "+(value||"—"));
+  };
+  for (const i of editableColumns) {
+    if (body.fields?.[i]===fields[i]) continue;
+    const value=clean(body.fields?.[i]);
+    if ([4,5,30].includes(i) && !["Yes","No"].includes(value)) throw new RegistrationEditError("Invalid status.");
+    if ([12,16].includes(i) && (value || i===12) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+      throw new RegistrationEditError("Enter a valid guardian email.");
+    if ([10,11,13,18,19].includes(i) && !value) throw new RegistrationEditError(HEADERS[i]+" cannot be cleared.");
+    if (i===22 && !["none","current"].includes(value)) throw new RegistrationEditError("Invalid membership status.");
+    if (i===25 && value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,10)!==value))
+      throw new RegistrationEditError("Enter membership expiration as YYYY-MM-DD.");
+    set(i,value);
+  }
+  if (next[22]==="current" && (!next[24]||!next[23]) && [22,23,24].some(i=>row[i]!==next[i]))
+    throw new RegistrationEditError("Enter the membership organization and number.");
+  if (next[1]!==row[1] || next[3]!==row[3] || next[4]!==row[4]) {
+    const config=await getSiteConfig();
+    const session=config.sessions.find(s=>s.id===next[1]), cls=config.classTimes.find(c=>c.label===next[3]);
+    if (!session || !cls || (["sess_5q","sess_2027_5q"].includes(next[1]) && !["ct1","ct2"].includes(cls.id)))
+      throw new RegistrationEditError("Select a valid session and class.");
+    if (!session.allowNew && yes(next[4])) throw new RegistrationEditError("This session is for returning students only.");
+    if (next[1]!==row[1]) {
+      if (reg.some((v,i)=>i!==n && v[1]===next[1] && v[6]===row[6] && v[7]===row[7] && v[8]===row[8]))
+        throw new RegistrationEditError("This student already has a record in the destination session.");
+      set(2,session.label); set(5,"Yes");
+    }
+  }
+  if (next[30]!==row[30]) set(33,yes(next[30])?"Paid (manual)":"Unpaid (manual)");
+  const amount=clean(body.adjustment,14);
+  if (amount && (!/^-?\d{1,8}(\.\d{1,2})?$/.test(amount)||!Number(amount)))
+    throw new RegistrationEditError("Enter a nonzero adjustment in dollars with up to two decimal places.");
+  if (amount) changes.push("Manual payment adjustment $"+Number(amount).toFixed(2));
+  const requests:sheets_v4.Schema$Request[]=[];
+  const write = (sheetId:number,rowIndex:number,columnIndex:number,values:string[]) =>
+    requests.push({updateCells:{start:{sheetId,rowIndex,columnIndex},rows:[cells(values)],fields:"userEnteredValue"}});
+  const append = (sheetId:number,values:string[]) =>
+    requests.push({appendCells:{sheetId,rows:[cells(values)],fields:"userEnteredValue"}});
+  if (body.gi!==gi || body.gearPaid!==gearPaid) {
+    if (snapshot.gearLocked) throw new RegistrationEditError("Check distributed, shared or unlinked orders in Gear Orders.");
+    const size=GI_PURCHASE_SIZES.find(g=>g.id===body.gi);
+    if (!["Yes","No"].includes(body.gearPaid) || (!size && body.gi!=="owned") || (existing && !size))
+      throw new RegistrationEditError("Choose a valid gi size. An existing order cannot be erased.");
+    if (size) {
+      if (existing) {
+        const {g,i}=existing;
+        if (size.id!==gi) {
+          write(gid,i,5,[size.label]);
+          changes.push("Gi size · "+g[5]+" → "+size.label+" (original amount preserved)");
+        }
+        if (gearPaid!==body.gearPaid) {
+          write(gid,i,8,[body.gearPaid]);
+          changes.push("Gi paid · "+gearPaid+" → "+body.gearPaid);
+        }
+      } else {
+        if (!yes(next[30]) && /pending/i.test(row[33]||"")) throw new RegistrationEditError("Wait for checkout to finish before adding a gi order.");
+        append(gid,[new Date().toISOString().slice(0,10),[next[10],next[11]].join(" "),name,receipt,"Judo Gi",size.label,"1",size.price.toFixed(2),body.gearPaid,actor,"No","","Manual registration order"]);
+        changes.push("Added gi · "+size.label+" · $"+size.price+" · paid "+body.gearPaid);
+      }
+    } else changes.push("Confirmed existing South Bay Judo gi");
+    const other=extra.split(" | ").filter(s=>s && !s.startsWith(marker) && s!=="Already owns a South Bay Judo gi" && !/^Gi — Size [0-7]+$/.test(s));
+    set(31,[marker+(size?.label || "Owned"),...other].join(" | "));
+  }
+  if (!changes.length) throw new RegistrationEditError("There are no changes to save.");
+  next.forEach((v,i)=>{if(v!==row[i]) write(rid,n,i,[v]);});
+  if (lid==null) {
+    lid=179904017;
+    requests.push({addSheet:{properties:{sheetId:lid,title:LOG,gridProperties:{frozenRowCount:1,columnCount:8}}}});
+    write(lid,0,0,logHeaders);
+  }
+  append(lid,[new Date().toISOString(),key,receipt,name,actor,reason,changes.join("\n"),amount?Number(amount).toFixed(2):""]);
+  await sheets.spreadsheets.batchUpdate({spreadsheetId,requestBody:{requests}});
+  return {ok:true};
 }
