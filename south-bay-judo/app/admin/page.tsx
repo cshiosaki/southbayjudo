@@ -296,7 +296,7 @@ export default function AdminPage() {
         Test January 2027 registration (no payment)
       </a></>}
 
-      <div className="flex gap-2 mb-10 border-b border-ink/15">
+      <div className="flex flex-wrap gap-2 mb-10 border-b border-ink/15">
         <button
           onClick={() => setTab("roster")}
           className={`font-display text-lg px-4 py-2 -mb-px border-b-2 ${
