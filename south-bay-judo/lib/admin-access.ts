@@ -13,7 +13,7 @@ const random = (n:number) => randomBytes(n).toString("hex");
 export const legacyOwner = (password:unknown) => !!process.env.ADMIN_PASSWORD && password===process.env.ADMIN_PASSWORD;
 
 async function directory(create=false){
-  const sheets=await getSheetsClient(), spreadsheetId=getSheetId();
+  const sheets=await getSheetsClient(), spreadsheetId=getSheetId() || '';
   if(!sheets || !spreadsheetId) throw new Error("Unavailable");
   if(create) await ensureSheetTabExists(tab);
   const res=await sheets.spreadsheets.values.get({spreadsheetId,range:"'Admin Access'!A1:H"});
