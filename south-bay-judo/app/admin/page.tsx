@@ -63,7 +63,7 @@ interface InstructorRow {
   usaNumber:string; usaExpiration:string; safeSportExpiration:string; concussionExpiration:string;
   backgroundExpiration:string; firstAidExpiration:string; emergencyContact:string; emergencyPhone:string;
   hasMedicalConditions:string; medicalNotes:string; registrationStatus:string; needsAttention:string;
-  waiverSignedBy:string; waiverSignedAt:string;
+  waiverSignedBy:string; waiverSignedAt:string; photoConsent:string;
 }
 function filterPeople<T extends {firstName:string;lastName:string}>(rows:T[], query:string) {
   const terms=normalizeName(query).split(" ").filter(Boolean);
@@ -587,6 +587,7 @@ export default function AdminPage() {
                 <p><span className="text-ink/50">Background:</span> {i.backgroundExpiration||"Missing"}</p>
                 <p><span className="text-ink/50">First Aid/CPR/AED:</span> {i.firstAidExpiration||"Missing"}</p>
                 <p><span className="text-ink/50">Emergency:</span> {i.emergencyContact} · {i.emergencyPhone}</p>
+                <p><span className="text-ink/50">Photo/video permission</span> <strong className={i.photoConsent==="No"?"text-belt":""}>{i.photoConsent || "Not recorded"}</strong></p>
                 <p><span className="text-ink/50">Waiver:</span> {i.waiverSignedBy?"Signed by "+i.waiverSignedBy:"Not signed"}</p>
               </div>
               {i.needsAttention && i.needsAttention!=="None" && <p className="mt-3 border border-belt/30 bg-white/60 p-2 text-sm text-belt"><strong>Needs attention:</strong> {i.needsAttention}</p>}

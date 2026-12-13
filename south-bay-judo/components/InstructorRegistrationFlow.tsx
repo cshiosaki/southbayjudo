@@ -76,7 +76,7 @@ type Form = {
   backgroundExpires: string; cprExpires: string;
   emergencyContact: string; emergencyPhone: string;
   hasMedicalConditions: string; medicalNotes: string;
-  waiverAccepted: boolean; codeOfConductAccepted: boolean; signedBy: string;
+  photoConsent: "" | "yes" | "no"; waiverAccepted: boolean; codeOfConductAccepted: boolean; signedBy: string;
 };
 const initial: Form = {
   firstName:"",lastName:"",email:"",phone:"",sessionId:"",classes:[],beltRank:"",
@@ -84,7 +84,7 @@ const initial: Form = {
   usaNumber:"",usaExpires:"",usaCoachCert:"",usaCoachExpires:"",
   safeSportExpires:"",cdcExpires:"",backgroundExpires:"",cprExpires:"",
   emergencyContact:"",emergencyPhone:"",hasMedicalConditions:"",medicalNotes:"",
-  waiverAccepted:false,codeOfConductAccepted:false,signedBy:"",
+  photoConsent:"",waiverAccepted:false,codeOfConductAccepted:false,signedBy:"",
 };
 const classes = [
   { id: "Class 1", label: "Class 1 — Juniors 5–12" },
@@ -145,7 +145,7 @@ export default function InstructorRegistrationFlow({
           email:data.email,
           classes:[],
           sessionId:current.sessionId,
-          waiverAccepted:false,codeOfConductAccepted:false,signedBy:"",
+          photoConsent:"",waiverAccepted:false,codeOfConductAccepted:false,signedBy:"",
         }));
         setMessage(data.previous
           ?"Email verified. Your previous instructor information is filled in for review."
@@ -350,6 +350,18 @@ export default function InstructorRegistrationFlow({
                 </label>
               )}
             </div>
+            <fieldset className="space-y-3 p-5 border border-ink/15 bg-card">
+              <legend className="font-display text-xl">Photo and video permission *</legend>
+              <p className="text-sm">May South Bay Judo include you in club photos and videos? Either choice lets you register.</p>
+              <label className="flex gap-3 items-center">
+                <input type="radio" name="instructor-photo" required checked={form.photoConsent==="yes"} onChange={()=>change({photoConsent:"yes"})}/>
+                Yes, I give permission.
+              </label>
+              <label className="flex gap-3 items-center">
+                <input type="radio" name="instructor-photo" required checked={form.photoConsent==="no"} onChange={()=>change({photoConsent:"no"})}/>
+                No, I do not give permission.
+              </label>
+            </fieldset>
             <div className="space-y-4 p-5 border border-ink/15 bg-card">
               <p className="text-sm text-ink/70">
                 Judo involves physical contact and the risk of injury. By signing, I confirm I understand
@@ -368,7 +380,7 @@ export default function InstructorRegistrationFlow({
             <div className="flex gap-3">
               <button className="underline text-ink/60" onClick={()=>next("credentials")}>Back</button>
               <button disabled={!form.emergencyContact.trim()||!form.emergencyPhone.trim()||
-                !form.hasMedicalConditions||!form.waiverAccepted||!form.codeOfConductAccepted||!form.signedBy.trim()}
+                !form.hasMedicalConditions||!form.photoConsent||!form.waiverAccepted||!form.codeOfConductAccepted||!form.signedBy.trim()}
                 onClick={()=>next("review")} className="bg-belt text-white px-5 py-3 font-display disabled:opacity-30">Review registration</button>
             </div>
           </section>
@@ -381,6 +393,7 @@ export default function InstructorRegistrationFlow({
               <div className="p-4"><strong>Session</strong><p>{sessions.find((s)=>s.id===form.sessionId)?.label}</p></div>
               <div className="p-4"><strong>Classes</strong><p>{form.classes.join(", ")}</p></div>
               <div className="p-4"><strong>Membership</strong><p>USJF: {form.usjfNumber||"Needs confirmation"} · Expires: {form.usjfExpires||"Not entered"}</p></div>
+              <div className="p-4"><strong>Photo and video permission</strong><p>{form.photoConsent==="yes"?"Yes":"No"}</p></div>
               <div className="p-4"><strong>Electronic signature</strong><p>{form.signedBy}</p></div>
               <div className="p-4 text-ink/70">
                 No tuition will be charged. Registration is recorded as <strong>Pending Review</strong> until

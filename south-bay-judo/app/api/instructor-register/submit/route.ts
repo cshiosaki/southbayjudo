@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
       form.waiverAccepted !== true || form.codeOfConductAccepted !== true) {
     return replyError("Complete the required instructor details, emergency contacts, and acknowledgments.");
   }
+  if (form.photoConsent !== "yes" && form.photoConsent !== "no") return replyError("Select Yes or No for photo and video permission.");
   const classes = Array.isArray(form.classes) ? form.classes : [];
   if (!classes.length || classes.some((item) => !validClasses.has(item as string)) ||
       new Set(classes).size !== classes.length) {
@@ -100,7 +101,7 @@ export async function POST(req: NextRequest) {
     v(form.cprExpires), emergencyContact, emergencyPhone,
     medical === "yes" ? "Yes" : "No", v(form.medicalNotes),
     "Pending Review", needs.length ? needs.join("; ") : "None",
-    signedBy, pacificNow,
+    signedBy, pacificNow, form.photoConsent === "yes" ? "Yes" : "No",
   ];
 
   if (testMode) {

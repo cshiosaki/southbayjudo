@@ -932,7 +932,7 @@ const INSTRUCTOR_HEADERS = [
   "USJF Membership #","USJF Exp","USJF Auto-Renew","USA Membership #","USA Exp",
   "USA Coach Cert","USA Coach Exp","SafeSport Exp","CDC Exp","Background Exp",
   "First Aid / CPR / AED Expiration","Emergency Contact","Emergency Phone",
-  "Medical","Med Notes","Reg Status","Needs Attention","Waiver Signed By","Waiver Signed At",
+  "Medical","Med Notes","Reg Status","Needs Attention","Waiver Signed By","Waiver Signed At","Photo/Video Consent",
 ];
 
 async function verifyInstructorHeader() {
@@ -940,7 +940,7 @@ async function verifyInstructorHeader() {
   const spreadsheetId = getSheetId();
   if (!sheets || !spreadsheetId) throw new Error("Google Sheets is unavailable.");
   const res = await sheets.spreadsheets.values.get({
-    spreadsheetId, range: "'Instructors'!A1:AA1",
+    spreadsheetId, range: "'Instructors'!A1:AB1",
   });
   const headers = res.data.values?.[0] || [];
   if (INSTRUCTOR_HEADERS.some((expected, i) => headers[i] !== expected)) {
@@ -1026,12 +1026,13 @@ export interface AdminInstructorRow {
   needsAttention: string;
   waiverSignedBy: string;
   waiverSignedAt: string;
+  photoConsent: string;
 }
 
 export async function readAdminInstructors(): Promise<AdminInstructorRow[]> {
   const { sheets, spreadsheetId } = await verifyInstructorHeader();
   const res = await sheets.spreadsheets.values.get({
-    spreadsheetId, range: "'Instructors'!A2:AA",
+    spreadsheetId, range: "'Instructors'!A2:AB",
   });
   return (res.data.values || []).map((v, index) => ({
     rowNumber: index + 2,
@@ -1059,13 +1060,14 @@ export async function readAdminInstructors(): Promise<AdminInstructorRow[]> {
     needsAttention: v[24] || "",
     waiverSignedBy: v[25] || "",
     waiverSignedAt: v[26] || "",
+    photoConsent: v[27] || "",
   })).filter(row => row.firstName || row.lastName);
 }
 
 export async function readInstructorRegistration(email: string) {
   const { sheets, spreadsheetId } = await verifyInstructorHeader();
   const res = await sheets.spreadsheets.values.get({
-    spreadsheetId, range: "'Instructors'!A2:AA",
+    spreadsheetId, range: "'Instructors'!A2:AB",
   });
   const match = (res.data.values || []).filter((row) =>
     String(row[3] || "").trim().toLowerCase() === email.trim().toLowerCase()
@@ -1089,7 +1091,7 @@ export async function saveInstructorRegistration(row: string[]) {
   if (matchIndex >= 0) {
     await sheets.spreadsheets.values.update({
       spreadsheetId,
-      range: "'Instructors'!A" + (matchIndex + 2) + ":AA" + (matchIndex + 2),
+      range: "'Instructors'!A" + (matchIndex + 2) + ":AB" + (matchIndex + 2),
       valueInputOption: "RAW",
       requestBody: { values: [row] },
     });
@@ -1097,7 +1099,7 @@ export async function saveInstructorRegistration(row: string[]) {
   }
   await sheets.spreadsheets.values.append({
     spreadsheetId,
-    range: "'Instructors'!A1:AA",
+    range: "'Instructors'!A1:AB",
     valueInputOption: "RAW",
     insertDataOption: "INSERT_ROWS",
     requestBody: { values: [row] },
