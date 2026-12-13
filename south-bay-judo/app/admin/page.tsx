@@ -52,6 +52,29 @@ interface RosterRow {
   emailOptIn: boolean;
 }
 
+interface GuestRow {
+  rowNumber:number; checkInDate:string; firstName:string; lastName:string; homeDojo:string;
+  membershipOrg:string; membershipId:string; oneMonthPass:boolean; emergencyContact:string;
+  emergencyPhone:string; hasMedicalConditions:string; medicalNotes:string; isMinor:boolean;
+  guardianRelationship:string; signedByName:string; waiverSigned:boolean;
+}
+interface InstructorRow {
+  rowNumber:number; date:string; firstName:string; lastName:string; email:string; phone:string;
+  session:string; classes:string; beltRank:string; usjfNumber:string; usjfExpiration:string;
+  usaNumber:string; usaExpiration:string; safeSportExpiration:string; concussionExpiration:string;
+  backgroundExpiration:string; firstAidExpiration:string; emergencyContact:string; emergencyPhone:string;
+  hasMedicalConditions:string; medicalNotes:string; registrationStatus:string; needsAttention:string;
+  waiverSignedBy:string; waiverSignedAt:string;
+}
+function filterPeople<T extends {firstName:string;lastName:string}>(rows:T[], query:string) {
+  const terms=normalizeName(query).split(" ").filter(Boolean);
+  if(!terms.length) return rows;
+  return rows.filter(row => {
+    const name=normalizeName(row.firstName+" "+row.lastName).replace(/ /g,"");
+    return terms.every(term=>name.includes(term));
+  });
+}
+
 function normalizeName(value: string) {
   return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/['’.-]/g, "").replace(/[\s,]+/g, " ").trim();
@@ -77,7 +100,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const [tab, setTab] = useState<"roster" | "events" | "settings">("roster");
+  const [tab, setTab] = useState<"roster" | "guests" | "instructors" | "events" | "settings">("roster");
   const [sessions, setSessions] = useState<SessionConfig[]>([]);
   const [classTimes, setClassTimes] = useState<ClassTimeConfig[]>([]);
   const [membershipFee, setMembershipFee] = useState(0);
@@ -88,6 +111,31 @@ export default function AdminPage() {
   const matches = filterRoster(roster, nameQuery);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState("");
+
+  const [guests,setGuests]=useState<GuestRow[]>([]);
+  const [instructors,setInstructors]=useState<InstructorRow[]>([]);
+  const [guestQuery,setGuestQuery]=useState("");
+  const [instructorQuery,setInstructorQuery]=useState("");
+  const [directoryLoading,setDirectoryLoading]=useState(false);
+  const [directoryError,setDirectoryError]=useState("");
+  const guestMatches=filterPeople(guests,guestQuery);
+  const instructorMatches=filterPeople(instructors,instructorQuery);
+
+  async function openDirectory(type:"guests"|"instructors") {
+    setTab(type); setDirectoryError("");
+    if ((type==="guests" && guests.length) || (type==="instructors" && instructors.length)) return;
+    setDirectoryLoading(true);
+    try {
+      const res=await fetch("/api/admin/people",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({password,type})});
+      const data=await res.json();
+      if(!res.ok) throw new Error(data.error||"Could not load this directory.");
+      if(type==="guests") setGuests(data.rows); else setInstructors(data.rows);
+    } catch(e) {
+      setDirectoryError(e instanceof Error?e.message:"Could not load this directory.");
+    } finally { setDirectoryLoading(false); }
+  }
+
 
   const [editing,setEditing]=useState<RosterRow|null>(null);
   const [identity,setIdentity]=useState("");
@@ -257,6 +305,16 @@ export default function AdminPage() {
         >
           Roster
         </button>
+
+        <button onClick={() => openDirectory("guests")}
+          className={"font-display text-lg px-4 py-2 -mb-px border-b-2 "+(tab==="guests"?"border-belt text-belt":"border-transparent text-ink/50")}>
+          Guests
+        </button>
+        <button onClick={() => openDirectory("instructors")}
+          className={"font-display text-lg px-4 py-2 -mb-px border-b-2 "+(tab==="instructors"?"border-belt text-belt":"border-transparent text-ink/50")}>
+          Instructors
+        </button>
+
         {owner && <><button
           onClick={() => setTab("events")}
           className={`font-display text-lg px-4 py-2 -mb-px border-b-2 ${
@@ -461,6 +519,75 @@ export default function AdminPage() {
           )}
         </section>
       )}
+
+
+      {tab === "guests" && (
+        <section>
+          <h2 className="font-display text-3xl mb-1">Guest Registrations</h2>
+          <p className="text-sm text-ink/60 mb-5">Visitor check-ins and waivers from the Guest Registrations sheet.</p>
+          <label htmlFor="guest-name" className="block font-display text-xl mb-1">Search guests by name</label>
+          <input id="guest-name" type="search" autoComplete="off" className="w-full border border-ink/30 bg-white px-3 py-2 mb-2"
+            placeholder="Guest first or last name" value={guestQuery} onChange={e=>setGuestQuery(e.target.value)}/>
+          <p role="status" className="text-sm text-ink/60 mb-5">Showing {guestMatches.length} of {guests.length} guests</p>
+          {directoryLoading && <p>Loading guests…</p>}
+          {directoryError && <p className="text-belt">{directoryError}</p>}
+          {!directoryLoading && !directoryError && guestMatches.length===0 && <p>No matching guest registrations.</p>}
+          <div className="space-y-3">
+            {guestMatches.map(g=><article key={g.rowNumber} className="border border-ink/15 bg-card p-4">
+              <div className="flex justify-between gap-3 flex-wrap">
+                <h3 className="font-display text-xl">{g.firstName} {g.lastName}{g.isMinor?" · Minor":""}</h3>
+                <span className="text-sm">{g.checkInDate}</span>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-1 mt-2 text-sm">
+                <p><span className="text-ink/50">Dojo:</span> {g.homeDojo||"Not listed"}</p>
+                <p><span className="text-ink/50">Membership:</span> {g.membershipOrg||"Not listed"} {g.membershipId && "#"+g.membershipId}{g.oneMonthPass?" · One-month pass":""}</p>
+                <p><span className="text-ink/50">Emergency:</span> {g.emergencyContact} · {g.emergencyPhone}</p>
+                <p><span className="text-ink/50">Waiver:</span> {g.waiverSigned?"Signed by "+g.signedByName:"Not signed"}</p>
+                {g.guardianRelationship && <p><span className="text-ink/50">Guardian:</span> {g.guardianRelationship}</p>}
+              </div>
+              {g.hasMedicalConditions==="Yes" && <p className="mt-3 border border-belt/30 bg-belt/10 p-2 text-sm"><span className="text-belt">Medical:</span> {g.medicalNotes||"Condition reported"}</p>}
+            </article>)}
+          </div>
+        </section>
+      )}
+
+      {tab === "instructors" && (
+        <section>
+          <h2 className="font-display text-3xl mb-1">Instructors & Volunteers</h2>
+          <p className="text-sm text-ink/60 mb-5">Instructor registrations and current compliance information.</p>
+          <label htmlFor="instructor-name" className="block font-display text-xl mb-1">Search instructors by name</label>
+          <input id="instructor-name" type="search" autoComplete="off" className="w-full border border-ink/30 bg-white px-3 py-2 mb-2"
+            placeholder="Instructor first or last name" value={instructorQuery} onChange={e=>setInstructorQuery(e.target.value)}/>
+          <p role="status" className="text-sm text-ink/60 mb-5">Showing {instructorMatches.length} of {instructors.length} instructors</p>
+          {directoryLoading && <p>Loading instructors…</p>}
+          {directoryError && <p className="text-belt">{directoryError}</p>}
+          {!directoryLoading && !directoryError && instructorMatches.length===0 && <p>No matching instructor registrations.</p>}
+          <div className="space-y-3">
+            {instructorMatches.map(i=><article key={i.rowNumber} className={"border p-4 "+(i.needsAttention && i.needsAttention!=="None"?"border-belt/40 bg-belt/10":"border-ink/15 bg-card")}>
+              <div className="flex justify-between gap-3 flex-wrap">
+                <div><h3 className="font-display text-xl">{i.firstName} {i.lastName} {i.beltRank && "· "+i.beltRank}</h3>
+                  <p className="text-sm">{i.email} · {i.phone}</p></div>
+                <span className="text-sm">{i.registrationStatus||"Status not recorded"}</span>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-1 mt-3 text-sm">
+                <p><span className="text-ink/50">Session:</span> {sessions.find(s=>s.id===i.session)?.label||i.session||"Not listed"}</p>
+                <p><span className="text-ink/50">Classes:</span> {i.classes||"Not listed"}</p>
+                <p><span className="text-ink/50">USJF:</span> {i.usjfNumber||"Missing"}{i.usjfExpiration&&" · exp. "+i.usjfExpiration}</p>
+                <p><span className="text-ink/50">USA Judo:</span> {i.usaNumber||"Missing"}{i.usaExpiration&&" · exp. "+i.usaExpiration}</p>
+                <p><span className="text-ink/50">SafeSport:</span> {i.safeSportExpiration||"Missing"}</p>
+                <p><span className="text-ink/50">Concussion:</span> {i.concussionExpiration||"Missing"}</p>
+                <p><span className="text-ink/50">Background:</span> {i.backgroundExpiration||"Missing"}</p>
+                <p><span className="text-ink/50">First Aid/CPR/AED:</span> {i.firstAidExpiration||"Missing"}</p>
+                <p><span className="text-ink/50">Emergency:</span> {i.emergencyContact} · {i.emergencyPhone}</p>
+                <p><span className="text-ink/50">Waiver:</span> {i.waiverSignedBy?"Signed by "+i.waiverSignedBy:"Not signed"}</p>
+              </div>
+              {i.needsAttention && i.needsAttention!=="None" && <p className="mt-3 border border-belt/30 bg-white/60 p-2 text-sm text-belt"><strong>Needs attention:</strong> {i.needsAttention}</p>}
+              {i.hasMedicalConditions==="Yes" && <p className="mt-2 border border-belt/30 bg-white/60 p-2 text-sm"><span className="text-belt">Medical:</span> {i.medicalNotes||"Condition reported"}</p>}
+            </article>)}
+          </div>
+        </section>
+      )}
+
 
       {tab === "events" && (
         <section className="max-w-2xl">

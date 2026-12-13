@@ -932,6 +932,119 @@ async function verifyInstructorHeader() {
   return { sheets, spreadsheetId };
 }
 
+
+export interface AdminGuestRow {
+  rowNumber: number;
+  checkInDate: string;
+  firstName: string;
+  lastName: string;
+  homeDojo: string;
+  membershipOrg: string;
+  membershipId: string;
+  oneMonthPass: boolean;
+  emergencyContact: string;
+  emergencyPhone: string;
+  hasMedicalConditions: string;
+  medicalNotes: string;
+  isMinor: boolean;
+  guardianRelationship: string;
+  signedByName: string;
+  waiverSigned: boolean;
+}
+
+export async function readAdminGuests(): Promise<AdminGuestRow[]> {
+  const sheets = await getSheetsClient();
+  const spreadsheetId = getSheetId();
+  if (!sheets || !spreadsheetId) throw new Error("Google Sheets is unavailable.");
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId, range: "'Guest Registrations'!A1:O",
+  });
+  const values = res.data.values || [];
+  if (GUEST_HEADERS.some((header, index) => values[0]?.[index] !== header)) {
+    throw new Error("Guest Registrations headers do not match.");
+  }
+  return values.slice(1).map((v, index) => ({
+    rowNumber: index + 2,
+    checkInDate: v[0] || "",
+    firstName: v[1] || "",
+    lastName: v[2] || "",
+    homeDojo: v[3] || "",
+    membershipOrg: v[4] || "",
+    membershipId: v[5] || "",
+    oneMonthPass: /^(yes|true)$/i.test(v[6] || ""),
+    emergencyContact: v[7] || "",
+    emergencyPhone: v[8] || "",
+    hasMedicalConditions: v[9] || "",
+    medicalNotes: v[10] || "",
+    isMinor: /^(yes|true)$/i.test(v[11] || ""),
+    guardianRelationship: v[12] || "",
+    signedByName: v[13] || "",
+    waiverSigned: /^(yes|true)$/i.test(v[14] || ""),
+  })).filter(row => row.firstName || row.lastName);
+}
+
+export interface AdminInstructorRow {
+  rowNumber: number;
+  date: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  session: string;
+  classes: string;
+  beltRank: string;
+  usjfNumber: string;
+  usjfExpiration: string;
+  usaNumber: string;
+  usaExpiration: string;
+  safeSportExpiration: string;
+  concussionExpiration: string;
+  backgroundExpiration: string;
+  firstAidExpiration: string;
+  emergencyContact: string;
+  emergencyPhone: string;
+  hasMedicalConditions: string;
+  medicalNotes: string;
+  registrationStatus: string;
+  needsAttention: string;
+  waiverSignedBy: string;
+  waiverSignedAt: string;
+}
+
+export async function readAdminInstructors(): Promise<AdminInstructorRow[]> {
+  const { sheets, spreadsheetId } = await verifyInstructorHeader();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId, range: "'Instructors'!A2:AA",
+  });
+  return (res.data.values || []).map((v, index) => ({
+    rowNumber: index + 2,
+    date: v[0] || "",
+    firstName: v[1] || "",
+    lastName: v[2] || "",
+    email: v[3] || "",
+    phone: v[4] || "",
+    session: v[5] || "",
+    classes: v[6] || "",
+    beltRank: v[7] || "",
+    usjfNumber: v[8] || "",
+    usjfExpiration: v[9] || "",
+    usaNumber: v[11] || "",
+    usaExpiration: v[12] || "",
+    safeSportExpiration: v[15] || "",
+    concussionExpiration: v[16] || "",
+    backgroundExpiration: v[17] || "",
+    firstAidExpiration: v[18] || "",
+    emergencyContact: v[19] || "",
+    emergencyPhone: v[20] || "",
+    hasMedicalConditions: v[21] || "",
+    medicalNotes: v[22] || "",
+    registrationStatus: v[23] || "",
+    needsAttention: v[24] || "",
+    waiverSignedBy: v[25] || "",
+    waiverSignedAt: v[26] || "",
+  })).filter(row => row.firstName || row.lastName);
+}
+
 export async function readInstructorRegistration(email: string) {
   const { sheets, spreadsheetId } = await verifyInstructorHeader();
   const res = await sheets.spreadsheets.values.get({
