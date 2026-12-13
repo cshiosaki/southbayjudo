@@ -52,6 +52,25 @@ interface RosterRow {
   emailOptIn: boolean;
 }
 
+function normalizeName(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/['’.-]/g, "").replace(/[\s,]+/g, " ").trim();
+}
+
+function filterRoster(rows: RosterRow[], query: string) {
+  const search = normalizeName(query);
+  if (!search) return rows;
+  const terms = search.split(" ");
+  return rows.filter(r => [
+    [r.firstName, r.lastName],
+    [r.guardianFirstName, r.guardianLastName],
+    [r.guardian2FirstName, r.guardian2LastName],
+  ].some(parts => {
+    const name = normalizeName(parts.join(" ")).replace(/ /g, "");
+    return terms.every(term => name.includes(term));
+  }));
+}
+
 export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
@@ -65,6 +84,8 @@ export default function AdminPage() {
 
   const [rosterSessionId, setRosterSessionId] = useState("");
   const [roster, setRoster] = useState<RosterRow[]>([]);
+  const [nameQuery, setNameQuery] = useState("");
+  const matches = filterRoster(roster, nameQuery);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterError, setRosterError] = useState("");
 
@@ -278,20 +299,37 @@ export default function AdminPage() {
             </button>
           </div>
 
+          <div className="mb-5">
+            <label htmlFor="roster-name" className="block font-display text-xl mb-1">Search by name</label>
+            <div className="flex items-center gap-3">
+              <input id="roster-name" type="search" autoComplete="off" spellCheck={false}
+                className="min-w-0 flex-1 border border-ink/30 bg-white px-3 py-2 text-base"
+                placeholder="Student or guardian name"
+                value={nameQuery} onChange={e => setNameQuery(e.target.value)} />
+              {nameQuery && <button type="button" className="underline text-sm py-2"
+                onClick={() => setNameQuery("")}>Clear</button>}
+            </div>
+            {!rosterLoading && !rosterError && <div role="status" className="mt-2 text-sm text-ink/70">
+              {matches.length === 0 && normalizeName(nameQuery) ? "No matching registrations" :
+                `Showing ${matches.length} of ${roster.length} registrations`}
+              {rosterSessionId && normalizeName(nameQuery) && <button type="button"
+                className="ml-3 underline text-belt" onClick={() => loadRoster("")}>Search all sessions</button>}
+            </div>}
+          </div>
           {notice && <p className="mb-3" role="status">{notice}</p>}
           {rosterLoading && <p className="text-ink/50 text-sm">Loading…</p>}
           {rosterError && <p className="text-belt text-sm mb-4">{rosterError}</p>}
 
-          {!rosterLoading && !rosterError && roster.length === 0 && (
+          {!rosterLoading && !rosterError && roster.length === 0 && !normalizeName(nameQuery) && (
             <p className="text-ink/50 text-sm">No registrations for this session yet.</p>
           )}
 
-          {!rosterLoading && roster.length > 0 && (() => {
-            const expiredCount = roster.filter((r) => r.membershipStatus === "current" && r.membershipIdNumber && isExpired(r.membershipExpires)).length;
-            const missingCount = roster.filter((r) => r.membershipStatus !== "current" || !r.membershipIdNumber).length;
+          {!rosterLoading && matches.length > 0 && (() => {
+            const expiredCount = matches.filter((r) => r.membershipStatus === "current" && r.membershipIdNumber && isExpired(r.membershipExpires)).length;
+            const missingCount = matches.filter((r) => r.membershipStatus !== "current" || !r.membershipIdNumber).length;
             return (expiredCount > 0 || missingCount > 0) ? (
               <div className="bg-belt/10 border border-belt p-4 mb-6">
-                <p className="font-display text-lg text-belt mb-1">Insurance alert</p>
+                <p className="font-display text-lg text-belt mb-1">Insurance alert{normalizeName(nameQuery) ? " · Search results" : ""}</p>
                 <p className="text-sm text-belt">
                   {expiredCount > 0 && `${expiredCount} membership${expiredCount !== 1 ? "s" : ""} expired`}
                   {expiredCount > 0 && missingCount > 0 && " · "}
@@ -301,9 +339,9 @@ export default function AdminPage() {
             ) : null;
           })()}
 
-          {!rosterLoading && roster.length > 0 && (
+          {!rosterLoading && matches.length > 0 && (
             <div className="space-y-3">
-              {roster.map((r) => {
+              {matches.map((r) => {
                 const hasInsuranceIssue =
                   r.membershipStatus !== "current" ||
                   !r.membershipIdNumber ||
