@@ -62,7 +62,7 @@ export default function TestRegisterPage() {
           </button>
         </form>
         <p className="text-ink/55 text-xs mt-6">
-          No charges, registration receipts, roster rows, or auto-renewals are created. Returning-student verification links are emailed to contacts on file.
+          No charges, registration receipts or roster rows are created. Returning-student verification links are emailed to contacts on file.
         </p>
       </main>
     );
@@ -76,7 +76,7 @@ export default function TestRegisterPage() {
           <p className="text-sm mt-1">
             Winter 2027 (1Q) is enabled here only for testing. Forms, student lookup,
             USJF lookup, prices, and checkout calculations are exercised; payment, roster
-            writes, payment receipts, and auto-renewal creation are disabled. Email verification links are sent when requested.
+            writes and payment receipts are disabled. Email verification links are sent when requested.
           </p>
         </div>
       </div>

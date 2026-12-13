@@ -84,7 +84,6 @@ interface StudentEntry {
   giSizeId: string;
   photoConsent: "yes" | "no" | "";
   signedByName: string;
-  autoRenew: boolean;
 }
 
 function blankStudent(): StudentEntry {
@@ -111,7 +110,6 @@ function blankStudent(): StudentEntry {
     giSizeId: "",
     photoConsent: "",
     signedByName: "",
-    autoRenew: false,
   };
 }
 
@@ -155,7 +153,6 @@ type TestReceipt = {
     giLabel?: string;
     giPrice?: number;
     needsUsjfMembership?: boolean;
-    autoRenew?: boolean;
   }>;
   gearItems: Array<{ label: string; price: number }>;
   total: number;
@@ -427,7 +424,6 @@ export default function RegistrationFlow({
                 ownsGi: s.giSizeId === "owned",
               photoConsent: s.photoConsent,
               signedByName: s.signedByName,
-              autoRenew: s.autoRenew,
             };
           }),
           familyExtras: {
@@ -468,7 +464,7 @@ export default function RegistrationFlow({
         <h1 className="font-display text-4xl mb-3">Test registration validated</h1>
         <p className="text-sm text-ink/75 mb-6">
           Test receipt {testResult.testReceipt.receiptNumber}. No payment was requested, no roster records
-          were written, no confirmation emails were sent, and no renewal was activated.
+          were written, and no confirmation emails were sent.
         </p>
         <div className="border border-ink/15 bg-card divide-y divide-ink/10 mb-6">
           {testResult.testReceipt.students.map((student, i) => (
@@ -478,7 +474,6 @@ export default function RegistrationFlow({
               <p>Session fee: ${student.sessionFee.toFixed(2)}</p>
               {student.giLabel && <p>Gi: {student.giLabel} — ${(student.giPrice || 0).toFixed(2)}</p>}
               <p>USJF follow-up: {student.needsUsjfMembership ? "Required" : "Not indicated"}</p>
-              <p>Auto-renewal selection: {student.autoRenew ? "Yes (not activated)" : "No"}</p>
             </div>
           ))}
           {testResult.testReceipt.gearItems.map((item, i) => (
@@ -744,11 +739,6 @@ export default function RegistrationFlow({
             const fee = sessionFeeFor(s, session, positions[s.id]);
             const giPrice = GI_PURCHASE_SIZES.find((g) => g.id === s.giSizeId)?.price ?? 0;
             const needsUsjf = needsUsjfMembership(s);
-            const sessionIndex = sessions.findIndex((item) => item.id === s.sessionId);
-            const nextRegularSession = sessions
-              .slice(sessionIndex + 1)
-              .find((item) => item.pricingMode === "family_tier");
-            const renewalSession = nextRegularSession?.label || "next year's Winter session";
             return (
               <div key={s.id} className="bg-card border border-ink/15">
                 <div className="p-4 bg-ink text-canvas flex justify-between items-center">
@@ -791,25 +781,6 @@ export default function RegistrationFlow({
                   {needsUsjf && (
                     <div className="p-3 text-xs text-belt">No current USJF membership confirmed — must register or renew directly at usjf.org</div>
                   )}
-                  <label className={`m-3 flex cursor-pointer items-start gap-3 border p-4 transition-colors ${s.autoRenew ? "border-belt bg-belt/5" : "border-ink/15 bg-canvas/40"}`}>
-                    <input
-                      type="checkbox"
-                      checked={s.autoRenew}
-                      onChange={(event) =>
-                        setStudents(students.map((student) =>
-                          student.id === s.id ? { ...student, autoRenew: event.target.checked } : student
-                        ))
-                      }
-                    />
-                    <span>
-                      <strong className="block font-display text-lg leading-tight">
-                        Auto-renew {s.firstName}
-                      </strong>
-                      <span className="mt-1 block text-xs leading-relaxed text-ink/65">
-                        Enroll in {renewalSession || "the next session"}. We’ll email before the renewal charge to confirm the class time, waiver, and current price.
-                      </span>
-                    </span>
-                  </label>
                 </div>
               </div>
             );

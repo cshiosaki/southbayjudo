@@ -56,7 +56,7 @@ const HEADERS = [
   "Membership Expires",
   "Photo Consent",
   "Signed By",
-  "Auto-Renew",
+  "Auto-Renew", // Legacy column retained for alignment. New registrations always write No.
   "Session Fee Charged",
   "Paid",
   "Family Extras Note",
@@ -418,7 +418,6 @@ export interface RosterRow {
   membershipExpires: string;
   photoConsent: string;
   signedByName: string;
-  autoRenew: boolean;
   sessionFeeCharged: string;
   paid: boolean;
   familyExtrasNote: string;
@@ -464,7 +463,6 @@ export async function readRoster(sessionId?: string): Promise<RosterRow[]> {
     membershipExpires: v[25] || "",
     photoConsent: v[26] || "",
     signedByName: v[27] || "",
-    autoRenew: v[28] === "Yes" || v[28] === "TRUE",
     sessionFeeCharged: v[29] || "",
     paid: v[30] === "Yes" || v[30] === "TRUE",
     familyExtrasNote: v[31] || "",
@@ -626,7 +624,6 @@ export interface StoredRegistrationOrder {
       giPrice?: number;
       membershipStatus: string;
       needsUsjfMembership?: boolean;
-      autoRenew?: boolean;
     }>;
     gearItems: Array<{ label: string; price: number }>;
     total: number;

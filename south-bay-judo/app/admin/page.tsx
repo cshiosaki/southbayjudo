@@ -45,7 +45,6 @@ interface RosterRow {
   giSize: string;
   photoConsent: string;
   signedByName: string;
-  autoRenew: boolean;
   sessionFeeCharged: string;
   paid: boolean;
   familyExtrasNote: string;
@@ -521,7 +520,6 @@ export default function AdminPage() {
                   {!r.hasMedicalConditions && (
                     <p className="text-xs text-ink/40 mt-2">Medical question not answered (registered before this was added)</p>
                   )}
-                  {r.autoRenew && <p className="text-xs text-belt mt-2">Auto-renew enabled for next quarter</p>}
                 </div>
                 );
               })}

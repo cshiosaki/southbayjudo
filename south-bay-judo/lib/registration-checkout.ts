@@ -125,7 +125,6 @@ export async function processRegistration(req: NextRequest, testMode = false) {
         membershipExpires: text(student.membershipExpires),
         photoConsent: text(student.photoConsent),
         signedByName: text(student.signedByName),
-        autoRenew: Boolean(student.autoRenew),
         sessionFee,
         gi,
         ownsGi,
@@ -186,7 +185,6 @@ export async function processRegistration(req: NextRequest, testMode = false) {
           student.memberIdNumber,
           student.membershipExpires
         ),
-        autoRenew: student.autoRenew,
       })),
       gearItems: gearItems.map(({ label, price }) => ({ label, price })),
       total:
@@ -244,7 +242,7 @@ export async function processRegistration(req: NextRequest, testMode = false) {
         throw new Error("Calculated fees do not match the checkout line items.");
       }
       // Dry run ends here: absolutely no Stripe sessions, Google Sheets rows,
-      // webhook processing, receipt emails, or renewal mandates are created.
+      // webhook processing or receipt emails are created.
       return NextResponse.json({
         ok: true,
         testMode: true,
@@ -255,16 +253,13 @@ export async function processRegistration(req: NextRequest, testMode = false) {
 
     const origin = new URL(req.url).origin;
     const stripe = getStripe();
-    const hasAutoRenewal = students.some((student) => student.autoRenew);
     const checkout = await stripe.checkout.sessions.create({
       mode: "payment",
       customer_email: recipients[0],
-      customer_creation: hasAutoRenewal ? "always" : undefined,
       client_reference_id: receiptNumber,
       metadata: { receiptNumber },
       payment_intent_data: {
         metadata: { receiptNumber },
-        setup_future_usage: hasAutoRenewal ? "off_session" : undefined,
       },
       payment_method_types: ["card", "us_bank_account"],
       line_items: lineItems,
@@ -297,7 +292,7 @@ export async function processRegistration(req: NextRequest, testMode = false) {
       student.hasMedicalConditions === "no" ? "No" : student.hasMedicalConditions === "yes" ? "Yes" : "",
       student.medicalNotes, student.membershipStatus, student.membershipOrg, student.memberIdNumber,
       student.membershipExpires, student.photoConsent, student.signedByName,
-      student.autoRenew ? "Yes" : "No", String(student.sessionFee), "No",
+      "No", String(student.sessionFee), "No",
       [student.ownsGi ? "Already owns a South Bay Judo gi" : student.gi ? `Gi — ${student.gi.label}` : "", index === 0 ? extrasNote : ""].filter(Boolean).join(" | "), receiptNumber, "Payment pending", checkout.id,
       index === 0 ? JSON.stringify(storedOrder) : "", "", guardian.emailOptIn === false ? "No" : "Yes",
     ]);

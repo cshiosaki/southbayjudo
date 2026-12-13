@@ -262,20 +262,5 @@ here is approved, the next step is wiring `/register` and `/visitor` back
 up to real API routes + a database + Stripe + Drive — ask and I'll rebuild
 that version with this same styling.
 
-### Auto-renew (added to the review step)
-The review step now has an "Auto-renew for [next session]" checkbox. In
-the real build this should NOT be a plain Stripe Subscription, because
-session dates/prices/eligibility (the Holiday session is returning-only
-and priced differently) don't follow a fixed calendar interval. Better
-approach:
-- Save the card via a Stripe SetupIntent / Customer with a default
-  payment method at signup.
-- When the next session's registration window opens, send the family an
-  email to reconfirm class time + re-affirm the waiver (a full skip isn't
-  advisable for liability reasons — at minimum a "nothing has changed"
-  click-through).
-- Trigger an off-session PaymentIntent against the saved card once
-  confirmed (or after a no-response deadline, per the club's policy).
-- Needs a parent account/login so they can view and cancel auto-renew
-  themselves — this pulls in the "Auth" item already on the production
-  TODO list.
+### Session payments
+Families register and pay once per checkout. Each new session requires a separate registration. Existing receipt data stays unchanged.
