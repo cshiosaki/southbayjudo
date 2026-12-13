@@ -10,8 +10,8 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const results = await searchMembers(q);
-    return NextResponse.json({ results, configured: true });
+    const results = (await searchMembers(q)).map(({name,id,expires}) => ({name:String(name),id:String(id || ""),expires:String(expires || "")}));
+    return NextResponse.json({ results, configured: true }, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return NextResponse.json({ results: [], configured: true, error: "Lookup failed." });
   }

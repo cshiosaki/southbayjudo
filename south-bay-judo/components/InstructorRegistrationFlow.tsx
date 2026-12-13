@@ -3,6 +3,69 @@
 import { useEffect, useState } from "react";
 import type { SessionConfig } from "@/lib/sessions";
 
+type UsjfMatch = { name:string; id:string; expires:string };
+
+function expirationInput(raw:string) {
+  const value = raw.trim();
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
+  const iso = us ? [us[3],us[1].padStart(2,"0"),us[2].padStart(2,"0")].join("-") : value;
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) && Number.isFinite(Date.parse(iso)) &&
+    new Date(iso).toISOString().slice(0,10)===iso ? iso : "";
+}
+
+function instructorMatches(name:string, first:string, last:string) {
+  const normalize = (s:string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/['’.-]/g,"").trim();
+  const tokens = normalize(name).split(/[\s,]+/);
+  return [first,last].every(part=>normalize(part).split(/\s+/).every(word=>tokens.includes(word)));
+}
+
+function InstructorLookup({form,change}:{form:Form;change:(patch:Partial<Form>)=>void}) {
+  const [query,setQuery]=useState("");
+  const [results,setResults]=useState<UsjfMatch[]>([]);
+  const [notice,setNotice]=useState("");
+  useEffect(()=>{
+    const q=query.trim();
+    if(q.length<2) return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try {
+        const response=await fetch("/api/usjf-lookup?q="+encodeURIComponent(q),{signal:controller.signal,cache:"no-store"});
+        const data=await response.json();
+        if(controller.signal.aborted) return;
+        if(!response.ok || !data.configured || data.error || !Array.isArray(data.results)) throw new Error();
+        setResults(data.results);
+        setNotice(data.results.length?"Select your record below.":"No matches. Try your last name or enter your details below.");
+      } catch {
+        if(!controller.signal.aborted) setNotice("USJF lookup is unavailable. Enter your details below.");
+      }
+    },300);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[query]);
+  function choose(member:UsjfMatch){
+    if(!instructorMatches(member.name,form.firstName,form.lastName) &&
+       !window.confirm("This record is for "+member.name+". Is this the correct membership for "+form.firstName+" "+form.lastName+"?")) return;
+    const date=expirationInput(member.expires);
+    change({usjfNumber:member.id,usjfExpires:date});
+    setQuery("");setResults([]);
+    setNotice("Selected "+member.name+". "+(date?"Review the details below.":"Check the expiration date and enter it below if applicable."));
+  }
+  return <div>
+    <label className="block text-sm" htmlFor="instructor-usjf">Search USJF by name</label>
+    <input id="instructor-usjf" className="mt-1 w-full" type="search" autoComplete="off"
+      placeholder="Enter at least two letters of your last name" value={query}
+      onChange={e=>{setQuery(e.target.value);setResults([]);setNotice(e.target.value.trim().length>=2?"Searching…":"");}}/>
+    <p role="status" className="mt-2 text-sm text-ink/70">{notice || "Select a match to fill in your number and expiration date, or enter them manually."}</p>
+    {results.length>0 && <ul className="mt-2 divide-y border border-ink/20">
+      {results.map((member,index)=><li key={member.id+"-"+index}>
+        <button type="button" className="w-full bg-white p-3 text-left hover:bg-mat/10 focus:bg-mat/10" onClick={()=>choose(member)}>
+          <span className="block font-display text-lg">{member.name}</span>
+          <span className="text-sm">USJF #{member.id || "Missing"} · Expiration {member.expires || "Unavailable"}</span>
+        </button>
+      </li>)}
+    </ul>}
+  </div>;
+}
+
 type Stage = "email" | "contact" | "session" | "credentials" | "health" | "review" | "complete";
 type Form = {
   firstName: string; lastName: string; email: string; phone: string;
@@ -234,6 +297,7 @@ export default function InstructorRegistrationFlow({
             </p>
             <fieldset className="bg-card border border-ink/15 p-4 space-y-4">
               <legend className="font-display text-xl">USJF membership</legend>
+              <InstructorLookup form={form} change={change}/>
               {input("USJF membership number","usjfNumber")}
               {input("USJF expiration date","usjfExpires","date")}
               <label className="block text-sm"><span className="block mb-1">USJF auto-renewal</span>
