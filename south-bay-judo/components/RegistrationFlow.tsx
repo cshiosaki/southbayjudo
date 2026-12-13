@@ -182,6 +182,18 @@ export default function RegistrationFlow({
   const [guardian, setGuardian] = useState({ firstName: "", lastName: "", email: "", phone: "", emailOptIn: true });
   const [guardian2, setGuardian2] = useState({ firstName: "", lastName: "", email: "", phone: "" });
   const [students, setStudents] = useState<StudentEntry[]>([]);
+  type SavedChild = Pick<StudentEntry,"firstName"|"lastName"|"dateOfBirth"|"beltRank"|"emergencyContact"|"emergencyPhone">;
+  const [family,setFamily]=useState<StudentEntry[]>([]);
+  const [chosen,setChosen]=useState<string[]>([]);
+  const [remaining,setRemaining]=useState<StudentEntry[]>([]);
+  function showFamily(children:SavedChild[]){
+    const list=children.map(c=>({...blankStudent(),firstName:c.firstName,lastName:c.lastName,dateOfBirth:c.dateOfBirth,
+      beltRank:c.beltRank||"",emergencyContact:c.emergencyContact||"",emergencyPhone:c.emergencyPhone||"",isNewStudent:false}));
+    setFamily(list);
+    setChosen(list.length?[list[0].id]:[]);
+    setRemaining([]);
+    setEntryMode("new");
+  }
   const [draft, setDraft] = useState<StudentEntry>(blankStudent());
 
   const [sessions, setSessions] = useState<SessionConfig[]>([]);
@@ -270,19 +282,9 @@ export default function RegistrationFlow({
           emailOptIn: nextGuardian.emailOptIn !== false,
         });
         setGuardian2({ firstName: "", lastName: "", email: "", phone: "" });
-        setDraft({
-          ...blankStudent(),
-          firstName: nextStudent.firstName || "",
-          lastName: nextStudent.lastName || "",
-          dateOfBirth: nextStudent.dateOfBirth || "",
-          beltRank: nextStudent.beltRank || "",
-          emergencyContact: nextStudent.emergencyContact || "",
-          emergencyPhone: nextStudent.emergencyPhone || "",
-          isNewStudent: false, giSizeId: "",
-        });
-        setEntryMode("new");
+        showFamily(data.family?.length ? data.family : [nextStudent]);
         setReturningStatus("idle");
-        setReturningMessage("Verified! Previous family and student information has been filled in. Please review it before proceeding.");
+        setReturningMessage("Email verified. Review your contact details and select the students you want to register.");
         setStep("guardian");
       })
       .catch((error) => {
@@ -373,7 +375,10 @@ export default function RegistrationFlow({
 
   function finishStudent() {
     setStudents([...students, draft]);
-    setDraft(blankStudent());
+    setDraft(remaining[0] || blankStudent());
+    setStep(remaining.length ? "session" : "review");
+    setRemaining(remaining.slice(1));
+    window.scrollTo(0,0);
     setUsjfQuery("");
     setUsjfResults([]);
     setUsjfManualEntry(false);
@@ -533,7 +538,7 @@ export default function RegistrationFlow({
               Returning Student
             </strong>
             <span className="block text-sm leading-relaxed text-ink/70">
-              Find your previous student record, verify your email, and reuse saved information.
+              Verify your email to choose returning students and reuse their saved information.
             </span>
           </button>
           <a
@@ -548,6 +553,11 @@ export default function RegistrationFlow({
             </span>
           </a>
         </div>
+        {testMode && <button type="button" className="mt-6 w-full bg-ink text-white py-3 font-display text-lg" onClick={()=>{
+          setGuardian({firstName:"Taylor",lastName:"Sample",email:"family@example.com",phone:"3105550100",emailOptIn:false});
+          showFamily(["Alex","Sam","Casey"].map((firstName,i)=>({firstName,lastName:"Sample",dateOfBirth:(2016+i)+"-05-12",beltRank:"White",emergencyContact:"Taylor Sample",emergencyPhone:"3105550100"})));
+          setReturningMessage("Sample family for testing. No verification email was sent.");
+        }}>Try a sample family with 3 children</button>}
         {testMode && (
           <p className="mt-6 text-center text-xs text-ink/65">
             Test mode sends an email only for returning-student verification. It does not charge cards, create roster rows, or send payment receipts.
@@ -648,7 +658,7 @@ export default function RegistrationFlow({
           Enter or confirm the responsible adult's details. If you are an adult registering yourself, use your own information.
         </p>
         {returningMessage && <p role="status" className="mb-5 border border-belt/20 bg-card px-4 py-3 text-sm text-ink/75">{returningMessage}</p>}
-        <button type="button" onClick={() => { setEntryMode("choose"); setReturningMessage(""); }} className="text-xs text-ink/60 underline mb-6">
+        <button type="button" onClick={() => { setFamily([]); setChosen([]); setRemaining([]); setDraft(blankStudent()); setEntryMode("choose"); setReturningMessage(""); }} className="text-xs text-ink/60 underline mb-6">
           Back to student type
         </button>
 
@@ -681,12 +691,26 @@ export default function RegistrationFlow({
           <input placeholder="Phone" value={guardian2.phone} onChange={(e) => setGuardian2({ ...guardian2, phone: e.target.value })} />
         </fieldset>
 
+        {family.length>0 && <fieldset className="my-6 border border-ink/20 p-4 bg-card">
+          <legend className="font-display text-2xl px-2">Who is registering?</legend>
+          <p className="text-sm mb-3">Select each returning student. You’ll choose classes for each one and pay once. You can add another participant on the review page.</p>
+          {family.map(child=><label key={child.id} className="flex gap-3 items-center py-3 border-t border-ink/10 cursor-pointer">
+            <input type="checkbox" checked={chosen.includes(child.id)}
+              onChange={e=>setChosen(e.target.checked?[...chosen,child.id]:chosen.filter(id=>id!==child.id))}/>
+            <span>{child.firstName} {child.lastName} · Born {child.dateOfBirth.slice(0,4)}</span>
+          </label>)}
+        </fieldset>}
         <button
-          disabled={!guardian.firstName || !guardian.email}
-          onClick={() => setStep("session")}
+          disabled={!guardian.firstName || !guardian.email || (family.length>0 && !chosen.length)}
+          onClick={() => {
+            const selected=family.filter(child=>chosen.includes(child.id));
+            if(selected.length) setDraft(selected[0]);
+            setRemaining(selected.slice(1));
+            setStep("session"); window.scrollTo(0,0);
+          }}
           className="bg-belt text-card px-6 py-3 font-display text-lg tracking-wide disabled:opacity-30"
         >
-          Add first participant
+          {family.length ? "Continue with "+chosen.length+" selected" : "Add first participant"}
         </button>
 
         <div className="mt-12 border border-ink/15 bg-card p-4 sm:flex sm:items-center sm:justify-between sm:gap-6">
@@ -1165,7 +1189,7 @@ export default function RegistrationFlow({
   return (
     <main className="max-w-2xl mx-auto px-6 py-16">
       <h1 className="font-display text-5xl mb-2">
-        {students.length === 0 ? "First participant" : `Participant ${students.length + 1}`}
+        {draft.firstName ? draft.firstName+" "+draft.lastName : students.length === 0 ? "First participant" : `Participant ${students.length + 1}`}
       </h1>
       <p className="text-ink/60 mb-10">Step {stepIndex + 1} of {STUDENT_STEPS.length} for this participant</p>
 
@@ -1261,8 +1285,9 @@ export default function RegistrationFlow({
           </div>
 
           <div className="flex gap-4">
-            {students.length > 0 && (
-              <button onClick={() => setStep("review")} className="text-ink/60 underline font-display text-lg">Back to review</button>
+            {family.length>0 && students.length===0 && <button type="button" className="underline" onClick={()=>setStep("guardian")}>Change selection</button>}
+            {students.length > 0 && !remaining.length && (
+              <button onClick={() => { setDraft(blankStudent()); setStep("review"); }} className="text-ink/60 underline font-display text-lg">{family.some(c=>c.id===draft.id) ? "Skip this student" : "Back to review"}</button>
             )}
             <button
               disabled={!draft.sessionId || !draft.classTimeId}
@@ -1669,10 +1694,10 @@ export default function RegistrationFlow({
             <button onClick={() => setStep("membership")} className="text-ink/60 underline font-display text-lg">Back</button>
             <button
               disabled={!draft.signedByName.trim() || !draft.photoConsent}
-              onClick={() => { finishStudent(); setStep("review"); }}
+              onClick={finishStudent}
               className="bg-belt text-card px-6 py-3 font-display text-lg tracking-wide disabled:opacity-30"
             >
-              Save participant &amp; review
+              {remaining.length ? "Save and continue to "+remaining[0].firstName : "Save participant & review"}
             </button>
           </div>
         </section>

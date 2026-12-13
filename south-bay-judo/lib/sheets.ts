@@ -777,6 +777,7 @@ export async function matchesHistoricalStudent(
  * recipient controls an email already associated with the prior student.
  */
 export interface ReturningStudentCandidate {
+  family?: ReturningStudentCandidate["student"][];
   verifiedEmails: string[];
   student: {
     firstName: string;
@@ -794,7 +795,8 @@ export interface ReturningStudentCandidate {
 export async function findReturningStudentCandidate(
   firstName: string,
   lastName: string,
-  dateOfBirth: string
+  dateOfBirth: string,
+  verifiedRecipient?: string
 ): Promise<ReturningStudentCandidate | null> {
   const sheets = await getSheetsClient();
   const sheetId = getSheetId();
@@ -854,25 +856,43 @@ export async function findReturningStudentCandidate(
 
   if (!verifiedEmails.length) return null;
 
-  // Prefer the most recent verified contact record, not an arbitrary pending
-  // registration address that could have been typed by someone else.
-  const verifiedMostRecent = registrationRows.find((r) =>
-    verifiedEmails.includes(normEmail(r.guardianEmail)) ||
-    verifiedEmails.includes(normEmail(r.guardian2Email))
-  );
-  return {
-    verifiedEmails,
-    historicalContacts,
-    registrationRows,
-    student: {
-      firstName,
-      lastName,
-      dateOfBirth,
-      beltRank: verifiedMostRecent?.beltRank || paidRows[0]?.beltRank || "",
-      emergencyContact: verifiedMostRecent?.emergencyContact || "",
-      emergencyPhone: verifiedMostRecent?.emergencyPhone || "",
-    },
+  const recipient = normEmail(verifiedRecipient);
+  if (recipient && !verifiedEmails.includes(recipient)) return null;
+  const owns = (r: RosterRow) => [r.guardianEmail,r.guardian2Email].some(e=>emailParts(e).includes(recipient));
+  const eligible = recipient ? paidRows.filter(owns) : paidRows;
+  const student = {
+    firstName, lastName, dateOfBirth,
+    beltRank: eligible[0]?.beltRank || "",
+    emergencyContact: eligible[0]?.emergencyContact || "",
+    emergencyPhone: eligible[0]?.emergencyPhone || "",
   };
+  const family = new Map<string,typeof student>();
+  function include(child:typeof student) {
+    const dob = child.dateOfBirth;
+    if (!child.firstName.trim() || !child.lastName.trim() || !/^\d{4}-\d\d-\d\d$/.test(dob)
+      || !Number.isFinite(Date.parse(dob)) || new Date(dob).toISOString().slice(0,10)!==dob) return;
+    const key = JSON.stringify([norm(child.firstName),norm(child.lastName),dob]);
+    if (!family.has(key)) family.set(key,child);
+  }
+  if (recipient) {
+    include(student);
+    for (const r of allRows.slice().reverse()) {
+      if (!r.paid || !owns(r)) continue;
+      include({firstName:r.firstName,lastName:r.lastName,dateOfBirth:r.dateOfBirth.trim(),
+        beltRank:r.beltRank,emergencyContact:r.emergencyContact,emergencyPhone:r.emergencyPhone});
+    }
+    identityRows.forEach((v,i)=>{
+      const contact = contactRows[i];
+      if (!contact || norm(v[0])!==norm(contact[0]) ||
+          ![contact[4],contact[6]].some(e=>emailParts(e).includes(recipient))) return;
+      const parts=String(v[0]||"").split(",").map(p=>p.trim());
+      if(parts.length!==2) return;
+      const dob=[v[5],v[3],v[4]].map(x=>String(x||"").trim().padStart(2,"0")).join("-");
+      include({firstName:parts[1],lastName:parts[0],dateOfBirth:dob,beltRank:"",emergencyContact:"",emergencyPhone:""});
+    });
+  }
+  return { verifiedEmails, historicalContacts, registrationRows:eligible, student,
+    family:recipient ? Array.from(family.values()) : undefined };
 }
 
 /**
