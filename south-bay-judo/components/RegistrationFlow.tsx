@@ -173,7 +173,7 @@ export default function RegistrationFlow({
 }) {
   const [step, setStep] = useState<Step>("guardian");
   const [entryMode, setEntryMode] = useState<"choose" | "new" | "returning">("choose");
-  const [returningStudent, setReturningStudent] = useState({ firstName: "", lastName: "", dateOfBirth: "" });
+  const [returningStudent, setReturningStudent] = useState({ firstName: "", lastName: "", dateOfBirth: "", email: "" });
   const [returningStatus, setReturningStatus] = useState<"idle" | "sending" | "sent" | "loading" | "error">("idle");
   const [returningMessage, setReturningMessage] = useState("");
   const [guardian, setGuardian] = useState({ firstName: "", lastName: "", email: "", phone: "", emailOptIn: true });
@@ -303,7 +303,7 @@ export default function RegistrationFlow({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to start returning-student lookup.");
       setReturningStatus("sent");
-      setReturningMessage(data.message || "Check the email address the club has on file.");
+      setReturningMessage(data.message || "If the details match a record on file, check your inbox and spam folder.");
     } catch (error) {
       setReturningStatus("error");
       setReturningMessage(error instanceof Error ? error.message : "Returning-student lookup unavailable.");
@@ -567,9 +567,8 @@ export default function RegistrationFlow({
       <main className="max-w-2xl mx-auto px-6 py-16">
         <h1 className="font-display text-4xl mb-3">Returning Student</h1>
         <p className="text-ink/70 mb-6">
-          Start with the student's name and date of birth. We'll send a secure verification link to
-          a parent or responsible adult's email address already on file. You do not need to type the
-          adult's information first.
+          Enter the student's name and date of birth, along with either parent or responsible adult's
+          email address already on file. We'll send a secure verification link to the matching email.
         </p>
         <div className="bg-card border border-ink/15 p-5 space-y-4">
           <label className="block text-sm">
@@ -598,13 +597,26 @@ export default function RegistrationFlow({
               onChange={(e) => setReturningStudent({ ...returningStudent, dateOfBirth: e.target.value })}
             />
           </label>
+          <label className="block text-sm">
+            <span className="block mb-1">Parent or responsible adult email</span>
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              maxLength={254}
+              value={returningStudent.email}
+              onChange={(e) => setReturningStudent({ ...returningStudent, email: e.target.value })}
+              placeholder="Email address on file"
+            />
+          </label>
           <button
             type="button"
             disabled={
               returningStatus === "sending" || returningStatus === "loading" ||
               !returningStudent.firstName.trim() ||
               !returningStudent.lastName.trim() ||
-              !returningStudent.dateOfBirth
+              !returningStudent.dateOfBirth ||
+              !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(returningStudent.email.trim())
             }
             onClick={sendReturningEmail}
             className="bg-belt text-white px-5 py-3 font-display disabled:opacity-30"
@@ -615,8 +627,8 @@ export default function RegistrationFlow({
             <p role="status" className="text-sm text-ink/75">{returningMessage}</p>
           )}
           <p className="text-xs text-ink/55">
-            If no email arrives, check spam and confirm the student's name and birthday. The old
-            email on file may need to be updated by South Bay Judo.
+            If no email arrives, check spam and confirm the student's name, birthday and email.
+            Try the other parent's email if it is on file, or contact South Bay Judo to update your email.
           </p>
         </div>
         <button
@@ -632,7 +644,7 @@ export default function RegistrationFlow({
           }}
           className="mt-6 text-belt underline text-sm"
         >
-          Can't access the old email? Continue manually as a returning student
+          Can't access an email on file? Continue manually as a returning student
         </button>
         <button
           type="button"
